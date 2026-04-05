@@ -1,6 +1,8 @@
 const STATUS_API = "/api/status";
 const SETTINGS_API = "/api/settings";
 
+const DEFAULT_PAIR_LIMIT = 8;
+
 async function fetchStatus() {
   try {
     const resp = await fetch(STATUS_API);
@@ -14,24 +16,36 @@ async function fetchStatus() {
   }
 }
 
-function buildPairsList(target, pairs, selected) {
-  if (!pairs?.length) {
+function flattenEnabledPairs(enabledPairs) {
+  if (!enabledPairs) return [];
+  return Object.entries(enabledPairs).flatMap(([exchange, pairs]) =>
+    (pairs || []).map((pair) => `${exchange}:${pair}`),
+  );
+}
+
+function buildPairsList(target, pairs = [], selected = []) {
+  const selectedSet = new Set(selected || []);
+  if (!pairs.length) {
     target.innerHTML = "<p>No pairs available yet. Provide credentials to load markets.</p>";
     return;
   }
   target.innerHTML = `
     <div class="pairs-grid">
       ${pairs
-        .map(
-          (pair) => `
-          <label>
-            <input type="checkbox" name="pair" value="${pair}" ${
-            selected.includes(pair) ? "checked" : ""
+        .map((entry) => {
+          const exchange = entry.exchange || entry.source || "unknown";
+          const pair = entry.pair || entry.market || "";
+          const value = `${exchange}:${pair}`;
+          const badge = `<span class="exchange-tag">${exchange}</span>`;
+          return `
+            <label>
+              <input type="checkbox" name="pair" value="${value}" ${
+            selectedSet.has(value) ? "checked" : ""
           } />
-            ${pair}
-          </label>
-        `,
-        )
+              ${badge}${pair}
+            </label>
+          `;
+        })
         .join("")}
     </div>
     <div class="pairs-actions">
@@ -51,43 +65,136 @@ function buildPairsList(target, pairs, selected) {
   });
 }
 
-function renderSettingsForm(target, status) {
+function deriveDefaultPairs(status) {
+  const pairs = status?.available_pairs || [];
+  const enabled = flattenEnabledPairs(status?.settings?.enabled_pairs);
+  if (enabled.length) {
+    return enabled;
+  }
+  const balances = status?.balances || {};
+  const selected = [];
+  pairs.forEach((entry) => {
+    const exchange = entry.exchange;
+    const pair = entry.pair;
+    if (!exchange || !pair) {
+      return;
+    }
+    const base = pair.split(/[-/]/)[0].toUpperCase();
+    const exchangeBalances = balances[exchange] || {};
+    const amount = Number(exchangeBalances[base] || 0);
+    if (amount > 0 && selected.length < DEFAULT_PAIR_LIMIT) {
+      selected.push(`${exchange}:${pair}`);
+    }
+  });
+  return selected.length ? selected : pairs.slice(0, DEFAULT_PAIR_LIMIT).map((entry) => `${entry.exchange}:${entry.pair}`);
+}
+
+function renderExchangeSelectors(target, supported = [], enabled = []) {
+  const enabledSet = new Set(enabled);
+  const container = document.createElement("div");
+  container.className = "exchange-selectors";
+  container.innerHTML = `
+    <p>Enabled exchanges:</p>
+    <div class="exchange-grid">
+      ${supported
+        .map(
+          (name) => `
+            <label>
+              <input type="checkbox" name="exchange" value="${name}" ${enabledSet.has(name) ? "checked" : ""} />
+              ${name}
+            </label>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+  target.appendChild(container);
+}
+
+function renderSettingsForm(target, status, message = "") {
   const settings = status?.settings || {};
   const availablePairs = status?.available_pairs || [];
+  const selectedPairs = deriveDefaultPairs(status);
   target.innerHTML = `
     <h2>Settings</h2>
     <form id="settings-form">
-      <label>API Key<input type="text" name="apiKey" value="${
-        settings.api_key ?? ""
-      }" /></label>
-      <label>API Secret<input type="password" name="apiSecret" value="" placeholder="${
-        settings.api_key ? "••••••••" : ""
-      }" /></label>
-      <div>
+      <label>API Key
+        <input type="text" name="apiKey" value="" placeholder="${settings.api_key ? "Configured" : ""}" />
+      </label>
+      <label>API Secret
+        <input type="password" name="apiSecret" value="" placeholder="${settings.api_secret ? "Configured" : ""}" />
+      </label>
+      <label>Exchange
+        <select id="exchange-selector" name="exchange">
+          ${settings.supported_exchanges
+            .map(
+              (exchange) => `
+                <option value="${exchange}" ${
+            (settings.enabled_exchanges || []).includes(exchange) ? "" : ""
+          }>${exchange}</option>
+              `,
+            )
+            .join("")}
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="button" id="save-api">Save API credentials</button>
+      </div>
+      <div class="form-section">
         <p>Select trading pairs to include:</p>
         <div id="pairs-container" class="pairs-container"></div>
       </div>
-      <button type="submit">Save Settings</button>
+      <div class="form-actions">
+        <button type="button" id="save-pairs">Save trade pairs</button>
+      </div>
     </form>
-    <div id="settings-message" class="settings-message"></div>
+    <div id="training-control" class="training-control"></div>
+    <div id="settings-message" class="settings-message">${message}</div>
   `;
   buildPairsList(
     target.querySelector("#pairs-container"),
     availablePairs,
-    settings.enabled_pairs ?? [],
+    selectedPairs,
   );
+  const exchangeWrapper = target.querySelector("form");
+  if (exchangeWrapper) {
+    renderExchangeSelectors(
+      exchangeWrapper,
+      status?.settings?.supported_exchanges || [],
+      status?.settings?.enabled_exchanges || [],
+    );
+  }
+  renderTrainingControls(target, status?.training);
 }
 
-async function persistSettings(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const messageEl = form.parentElement?.querySelector("#settings-message");
+function getSelectedPairs(panel) {
+  return Array.from(panel.querySelectorAll('input[name="pair"]:checked')).map((el) => el.value);
+}
+
+function getSelectedExchanges(panel) {
+  return Array.from(panel.querySelectorAll('input[name="exchange"]:checked')).map((el) => el.value);
+}
+
+async function saveApiCredentials(panel) {
+  const form = panel.querySelector("#settings-form");
+  const messageEl = panel.querySelector("#settings-message");
+  if (!form) return;
   const apiKey = form.apiKey.value.trim();
   const apiSecret = form.apiSecret.value.trim();
-  const selectedPairs = Array.from(form.querySelectorAll('input[name="pair"]:checked')).map(
-    (el) => el.value,
-  );
-  const payload = { enabled_pairs: selectedPairs };
+  const exchange = (form.querySelector("#exchange-selector")?.value || "").trim();
+  if (!exchange) {
+    if (messageEl) {
+      messageEl.textContent = "Select an exchange before saving credentials.";
+    }
+    return;
+  }
+  if (!apiKey && !apiSecret) {
+    if (messageEl) {
+      messageEl.textContent = "Enter an API key or secret.";
+    }
+    return;
+  }
+  const payload = { exchange };
   if (apiKey) payload.api_key = apiKey;
   if (apiSecret) payload.api_secret = apiSecret;
   try {
@@ -98,29 +205,110 @@ async function persistSettings(event) {
     });
     const data = await resp.json();
     if (resp.ok && data.success) {
-      messageEl!.textContent = "Settings saved.";
-      if (data.available_pairs) {
-        buildPairsList(
-          form.querySelector("#pairs-container"),
-          data.available_pairs,
-          selectedPairs,
-        );
-      }
-    } else {
-      messageEl!.textContent = `Unable to save settings: ${data.error ?? data.message}`;
+      await refreshSettingsPanel("API credentials saved.");
+    } else if (messageEl) {
+      messageEl.textContent = `Unable to save credentials: ${data.error ?? data.message}`;
     }
   } catch (error) {
-    console.error("Failed to save settings", error);
-    messageEl!.textContent = "Settings save failed.";
+    console.error("Failed to save API credentials", error);
+    if (messageEl) {
+      messageEl.textContent = "API credentials save failed.";
+    }
   }
 }
 
-export async function initializeSettingsPanel() {
+async function saveTradePairs(panel) {
+  const messageEl = panel.querySelector("#settings-message");
+  const selectedPairs = getSelectedPairs(panel);
+  const selectedExchanges = getSelectedExchanges(panel);
+  const payload = { enabled_pairs: selectedPairs, enabled_exchanges: selectedExchanges };
+  try {
+    const resp = await fetch(SETTINGS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (resp.ok && data.success) {
+      await refreshSettingsPanel("Trade pairs saved.");
+    } else if (messageEl) {
+      messageEl.textContent = `Unable to save trade pairs: ${data.error ?? data.message}`;
+    }
+  } catch (error) {
+    console.error("Failed to save trade pairs", error);
+    if (messageEl) {
+      messageEl.textContent = "Trade pairs save failed.";
+    }
+  }
+}
+
+async function handleTrainingToggle(panel, paused) {
+  const messageEl = panel.querySelector("#settings-message");
+  const action = paused ? "resume" : "pause";
+  const toggle = panel.querySelector("#training-toggle");
+  if (toggle) {
+    toggle.disabled = true;
+  }
+  try {
+    const resp = await fetch("/api/training", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.success) {
+      throw new Error(data.error ?? data.message ?? "Unable to update training");
+    }
+    renderTrainingControls(panel, data.training);
+    if (messageEl) {
+      messageEl.textContent = "Training state updated.";
+    }
+  } catch (error) {
+    console.error("Training toggle failed", error);
+    if (messageEl) {
+      messageEl.textContent = `Training toggle failed: ${error.message || "unknown error"}`;
+    }
+  } finally {
+    if (toggle) {
+      toggle.disabled = false;
+    }
+  }
+}
+
+function renderTrainingControls(panel, training) {
+  const control = panel.querySelector("#training-control");
+  if (!control) {
+    return;
+  }
+  const state = training?.state ?? "stopped";
+  const paused = Boolean(training?.paused);
+  const error = training?.last_error ? `Last error: ${training.last_error}` : "";
+  const buttonText = paused ? "Resume training" : "Pause training";
+  const disabled = state === "waiting_credentials" ? "disabled" : "";
+  control.innerHTML = `
+    <h3>Training Control</h3>
+    <p>State: <strong>${state}</strong>${paused ? " (paused)" : ""}</p>
+    <p>${error}</p>
+    <button type="button" id="training-toggle" ${disabled}>${buttonText}</button>
+  `;
+  control.querySelector("#training-toggle")?.addEventListener("click", () =>
+    handleTrainingToggle(panel, paused),
+  );
+}
+
+function attachSettingsHandlers(panel) {
+  panel.querySelector("#save-api")?.addEventListener("click", () => saveApiCredentials(panel));
+  panel.querySelector("#save-pairs")?.addEventListener("click", () => saveTradePairs(panel));
+}
+
+async function refreshSettingsPanel(message = "") {
   const target = document.getElementById("settings-panel");
   if (!target) return;
   const status = await fetchStatus();
-  renderSettingsForm(target, status);
-  const form = target.querySelector("#settings-form");
-  if (!form) return;
-  form.addEventListener("submit", persistSettings);
+  renderSettingsForm(target, status, message);
+  attachSettingsHandlers(target);
+}
+
+export async function initializeSettingsPanel() {
+  await refreshSettingsPanel();
 }

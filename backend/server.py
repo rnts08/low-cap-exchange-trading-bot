@@ -7,15 +7,18 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
 
-from backend.api_client import get_exchange_client
+from backend.api_client import available_exchanges
 from backend.audit import fetch_recent_actions, log_action
 from backend.config import load_settings, persist_settings
 from backend.db_trading import get_trading_connection
 from backend.db_system import get_system_connection
 from backend.migrations import run_migrations
 from backend.session_manager import track_mode_history
+from backend.exchange_manager import ExchangeManager
+from backend.training_manager import TrainingManager
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
+TRAINING_MANAGER = TrainingManager()
 
 
 def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status: int = 200) -> None:
@@ -85,22 +88,22 @@ def _response_payload() -> Dict[str, Any]:
     last_session = sys_cursor.fetchone()
     sys_conn.close()
     config = load_settings()
-    client = None
-    available_pairs: List[str] = []
-    balances = {}
-    if config.api_key and config.api_secret:
+    manager = ExchangeManager(config)
+    balance_summary = manager.balance_summary()
+    available_pairs = manager.available_pairs()
+    recent_trades: List[Dict[str, Any]] = []
+    for ctx in manager.contexts():
         try:
-            client = get_exchange_client(
-                "nestex",
-                {"api_key": config.api_key, "api_secret": config.api_secret},
-            )
-            balances = client.fetch_balances()
-            available_pairs = [ticker["pair"] for ticker in client.fetch_tickers() if ticker.get("pair")]
-        except Exception as exc:
-            balances = {"error": str(exc)}
+            trades = ctx.client.fetch_trades() or []
+        except Exception:
+            continue
+        for trade in trades[:10]:
+            enriched = dict(trade)
+            enriched.setdefault("exchange", ctx.name)
+            recent_trades.append(enriched)
     payload = {
         "mode": config.mode,
-        "balances": balances,
+        "balances": balance_summary,
         "snapshots": snapshots,
         "analytics": analytics,
         "risk_events": risk_events,
@@ -109,11 +112,15 @@ def _response_payload() -> Dict[str, Any]:
         "background_jobs": _collect_job_statuses(),
         "analytics_summary": _build_analytics_summary(),
         "available_pairs": available_pairs,
+        "recent_trades": recent_trades,
         "settings": {
-            "api_key": config.api_key,
-            "enabled_pairs": config.enabled_pairs,
+            "exchange_credentials": config.exchange_credentials,
+            "enabled_exchanges": list(config.enabled_exchanges),
+            "enabled_pairs": {name: list(pairs) for name, pairs in config.enabled_pairs.items()},
+            "supported_exchanges": list(available_exchanges()),
         },
         "recent_sessions": list(track_mode_history())[:5],
+        "training": TRAINING_MANAGER.status_snapshot(),
     }
     return payload
 
@@ -128,6 +135,12 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             payload = _response_payload()
             _json_response(self, payload)
             return
+        if self.path.startswith("/api/training"):
+            self.handle_training_status()
+            return
+        if self.path == "/ws/prices":
+            _json_response(self, {"success": False, "message": "WebSocket stream unavailable. Pull /api/status instead."}, status=200)
+            return
         if self.path == "/api/tickers":
             self.handle_tickers()
             return
@@ -136,6 +149,9 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path == "/api/settings":
             self.handle_settings_post()
+            return
+        if self.path == "/api/training":
+            self.handle_training_action()
             return
         self.send_error(404, "Not found")
 
@@ -166,19 +182,12 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
 
     def handle_tickers(self) -> None:
         config = load_settings()
-        if not config.api_key or not config.api_secret:
-            _json_response(self, {"success": False, "message": "Credentials required"}, status=400)
+        manager = ExchangeManager(config)
+        pairs = manager.available_pairs()
+        if not pairs:
+            _json_response(self, {"success": False, "message": "No exchange credentials configured"}, status=400)
             return
-        try:
-            client = get_exchange_client(
-                "nestex",
-                {"api_key": config.api_key, "api_secret": config.api_secret},
-            )
-            tickers = client.fetch_tickers()
-            pairs = [ticker["pair"] for ticker in tickers if ticker.get("pair")]
-            _json_response(self, {"success": True, "tickers": tickers, "pairs": pairs})
-        except Exception as exc:
-            _json_response(self, {"success": False, "error": str(exc)}, status=500)
+        _json_response(self, {"success": True, "available_pairs": pairs})
 
     def handle_settings_post(self) -> None:
         length = int(self.headers.get("Content-Length", 0))
@@ -186,32 +195,59 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         payload = json.loads(body or "{}")
         config = load_settings()
         updated = {}
-        if "api_key" in payload:
-            config.api_key = payload["api_key"]
-            updated["api_key"] = True
-        if "api_secret" in payload:
-            config.api_secret = payload["api_secret"]
-            updated["api_secret"] = True
-        if "enabled_pairs" in payload:
-            config.enabled_pairs = tuple(payload["enabled_pairs"])
-            updated["enabled_pairs"] = len(config.enabled_pairs)
+        if "exchange" in payload and isinstance(payload["exchange"], str):
+            exchange = payload["exchange"]
+            creds = dict(config.exchange_credentials.get(exchange, {}))
+            if "api_key" in payload:
+                creds["api_key"] = payload["api_key"]
+                updated[f"{exchange}_api_key"] = True
+            if "api_secret" in payload:
+                creds["api_secret"] = payload["api_secret"]
+                updated[f"{exchange}_api_secret"] = True
+            if creds:
+                config.exchange_credentials[exchange] = creds
+        if "enabled_exchanges" in payload and isinstance(payload["enabled_exchanges"], list):
+            ext = [name for name in payload["enabled_exchanges"] if name in available_exchanges()]
+            if ext:
+                config.enabled_exchanges = tuple(ext)
+                updated["enabled_exchanges"] = len(ext)
+        if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):
+            pairs_map: Dict[str, List[str]] = {}
+            for token in payload["enabled_pairs"]:
+                if not isinstance(token, str) or ":" not in token:
+                    continue
+                exchange, pair = token.split(":", 1)
+                if pair:
+                    pairs_map.setdefault(exchange, []).append(pair)
+            for exchange, pair_list in pairs_map.items():
+                config.enabled_pairs = {**config.enabled_pairs, exchange: tuple(pair_list)}
+            updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
         persist_settings(config)
         log_action("settings_update", {"updated": updated})
-        available_pairs = []
-        if config.api_key and config.api_secret:
-            try:
-                client = get_exchange_client(
-                    "nestex",
-                    {"api_key": config.api_key, "api_secret": config.api_secret},
-                )
-                available_pairs = [ticker["pair"] for ticker in client.fetch_tickers() if ticker.get("pair")]
-            except Exception:
-                available_pairs = []
-        _json_response(self, {"success": True, "available_pairs": available_pairs})
+        manager = ExchangeManager(config)
+        _json_response(self, {"success": True, "available_pairs": manager.available_pairs()})
+
+    def handle_training_status(self) -> None:
+        _json_response(self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()})
+
+    def handle_training_action(self) -> None:
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length).decode()
+        payload = json.loads(body or "{}")
+        action = payload.get("action")
+        if action == "pause":
+            TRAINING_MANAGER.pause()
+        elif action == "resume":
+            TRAINING_MANAGER.resume()
+        else:
+            _json_response(self, {"success": False, "error": "Unknown action"}, status=400)
+            return
+        _json_response(self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()})
 
 
 def run_server(port: int = 8000) -> None:
     run_migrations()
+    TRAINING_MANAGER.start()
     server = HTTPServer(("0.0.0.0", port), TradingStatusHandler)
     log_action("start_server", {"port": port})
     try:
@@ -219,6 +255,7 @@ def run_server(port: int = 8000) -> None:
     except KeyboardInterrupt:
         log_action("stop_server", {"port": port})
     finally:
+        TRAINING_MANAGER.stop()
         server.server_close()
 
 

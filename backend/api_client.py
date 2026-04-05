@@ -1,18 +1,25 @@
-"""Utility to choose an exchange client."""
+"""Registry for pluggable exchange clients."""
 
-from typing import Dict
+from typing import Callable, Dict, Iterable
 
 from backend.exchanges.base import ExchangeClient
-from backend.exchanges.nestex import NestexClient
+
+_EXCHANGE_FACTORIES: Dict[str, Callable[[Dict[str, str]], ExchangeClient]] = {}
+
+
+def register_exchange(name: str, factory: Callable[[Dict[str, str]], ExchangeClient]) -> None:
+    """Register an exchange factory."""
+    _EXCHANGE_FACTORIES[name.lower()] = factory
 
 
 def get_exchange_client(name: str, credentials: Dict[str, str]) -> ExchangeClient:
-    """Return the requested exchange client."""
+    """Return a configured exchange client."""
+    factory = _EXCHANGE_FACTORIES.get(name.lower())
+    if not factory:
+        raise ValueError(f"Unknown exchange client: {name}")
+    return factory(credentials)
 
-    if name.lower() == "nestex":
-        return NestexClient(
-            api_key=credentials.get("api_key", ""),
-            api_secret=credentials.get("api_secret", ""),
-        )
 
-    raise ValueError(f"Unknown exchange client: {name}")
+def available_exchanges() -> Iterable[str]:
+    """Return registered exchange names."""
+    return sorted(_EXCHANGE_FACTORIES.keys())

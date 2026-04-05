@@ -1,7 +1,7 @@
 """Configuration helpers for the Nestex market maker."""
 
-from dataclasses import dataclass
-from typing import Iterable, Dict, Any
+from dataclasses import dataclass, field
+from typing import Iterable, Dict, Any, Mapping, Tuple
 
 import json
 
@@ -12,9 +12,13 @@ from backend.db_system import get_system_connection
 @dataclass
 class AppConfig:
     mode: str = "training"
-    api_key: str = ""
-    api_secret: str = ""
-    enabled_pairs: Iterable[str] = ("NEX/USDT",)
+    exchange_credentials: Dict[str, Dict[str, str]] = field(
+        default_factory=lambda: {"nestex": {"api_key": "", "api_secret": ""}}
+    )
+    enabled_exchanges: Iterable[str] = ("nestex",)
+    enabled_pairs: Dict[str, Tuple[str, ...]] = field(
+        default_factory=lambda: {"nestex": ("NEX/USDT",)}
+    )
     budget_per_pair: float = 100.0
     max_drawdown: float = 5.0
     retention_days: int = 30
@@ -57,8 +61,14 @@ def _cast_value(key: str, raw_value: str) -> Any:
         parsed = json.loads(raw_value)
     except json.JSONDecodeError:
         parsed = raw_value
+    if key == "enabled_pairs" and isinstance(parsed, dict):
+        return {name: tuple(vals) for name, vals in parsed.items()}
     if key == "enabled_pairs" and isinstance(parsed, list):
+        return {"nestex": tuple(parsed)}
+    if key == "enabled_exchanges" and isinstance(parsed, list):
         return tuple(parsed)
+    if key == "exchange_credentials" and isinstance(parsed, dict):
+        return {name: dict(vals) for name, vals in parsed.items()}
     if field_type == bool:
         return bool(parsed)
     if field_type == int:

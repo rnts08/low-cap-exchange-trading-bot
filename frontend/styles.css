@@ -55,13 +55,128 @@ section {
   gap: 0.5rem;
 }
 
+.exchange-selectors {
+  margin-top: 0.5rem;
+}
+
+.exchange-grid {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.exchange-grid label {
+  font-size: 0.85rem;
+}
+
+.exchange-tag {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  margin-right: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.form-section {
+  margin-top: 0.75rem;
+}
+
+.form-actions {
+  margin-top: 0.5rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pairs-actions button,
+.form-actions button {
+  background: #2563eb;
+  border: none;
+  color: white;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.pairs-actions button:hover,
+.form-actions button:hover {
+  background: #1d4fdc;
+}
+
+.pairs-actions button:focus-visible,
+.form-actions button:focus-visible {
+  outline: 2px solid #9de5b4;
+}
+
 .settings-message {
   margin-top: 0.5rem;
   font-size: 0.9rem;
   color: #9de5b4;
 }
+.training-control {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.training-control button {
+  background: #2563eb;
+  border: none;
+  color: white;
+  padding: 0.4rem 1rem;
+  border-radius: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.training-control button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.trade-table-wrapper {
+  max-height: 380px;
+  overflow: auto;
+}
+
+.trade-table-wrapper table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+
+.trade-table-wrapper th,
+.trade-table-wrapper td {
+  padding: 0.35rem 0.4rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.9rem;
+}
+
+.simulation-overlay {
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  background: rgba(37, 99, 235, 0.15);
+  border: 1px solid rgba(37, 99, 235, 0.4);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
 .balance-card {
   margin-bottom: 1rem;
+}
+.balance-exchange {
+  margin-bottom: 0.5rem;
+}
+.asset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.asset-pill {
+  background: rgba(37, 99, 235, 0.15);
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
 }
 .audit-log ul {
   list-style: none;
@@ -74,4 +189,12 @@ section {
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   font-size: 0.9rem;
   line-height: 1.4;
+}
+.audit-detail-row {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.75);
+  margin-top: 0.35rem;
+}
+.audit-detail {
+  display: inline;
 }

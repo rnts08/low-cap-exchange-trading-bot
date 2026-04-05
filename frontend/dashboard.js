@@ -22,15 +22,41 @@ async function fetchStatus() {
 }
 
 function renderBalanceSummary(target, status) {
-  const balances = status?.balances ?? {};
+  const balances = status?.balances || {};
+  const entries = Object.entries(balances)
+    .map(([exchange, assets]) => {
+      const assetRow = Object.entries(assets || {})
+        .map(
+          ([asset, amount]) =>
+            `<span class="asset-pill">${asset}: ${formatDecimal(amount)}</span>`,
+        )
+        .join("");
+      return `
+        <div class="balance-exchange">
+          <strong>${exchange}</strong>
+          <div class="asset-row">${assetRow || "<em>no assets</em>"}</div>
+        </div>
+      `;
+    })
+    .join("");
   target.innerHTML = `
     <div class="balance-card">
       <h2>Balances</h2>
-      <p>USDT: ${formatDecimal(balances.USDT ?? "--")}</p>
-      <p>NEX: ${formatDecimal(balances.NEX ?? "--")}</p>
-      <p>Mode: ${status?.mode ?? "unknown"}</p>
-      <p>Available markets: ${status?.available_pairs?.length ?? 0}</p>
+      ${entries || "<p>No balances available.</p>"}
+      <p class="mode-row">Mode: <strong>${status?.mode ?? "unknown"}</strong></p>
     </div>
+  `;
+}
+
+function renderExchangeSummary(target, status) {
+  const exchanges = status?.settings?.enabled_exchanges || [];
+  const availablePairs = status?.available_pairs?.length ?? 0;
+  const insights = status?.training?.insights || [];
+  target.innerHTML = `
+    <h3>Exchange Overview</h3>
+    <p>Enabled exchanges: ${exchanges.length ? exchanges.join(", ") : "none"}</p>
+    <p>Available markets tracked: ${availablePairs}</p>
+    <p>Recent algorithm insights: ${insights.length}</p>
   `;
 }
 
@@ -50,6 +76,48 @@ function renderTrainingProgress(target, status) {
     <h3>Training Progress</h3>
     <progress value="${progress}" max="100"></progress>
     <p>Average slippage: ${avgSlippage ? formatDecimal(avgSlippage) : "n/a"}</p>
+  `;
+}
+
+function renderTradeHistory(target, status) {
+  const trades = status?.recent_trades || [];
+  const rows = trades
+    .slice(0, 8)
+    .map(
+      (trade) => `
+        <li>
+          <strong>${trade.exchange || "unknown"}</strong> ${trade.order_type || trade.side || "trade"}
+          ${trade.cur || trade.pair || trade.market || ""}
+          @ ${formatDecimal(trade.price || trade.rate)} (${new Date(
+            trade.trade_at || trade.timestamp || "",
+          ).toLocaleTimeString()})
+        </li>
+      `,
+    )
+    .join("");
+  target.innerHTML = `
+    <h3>Recent Trades</h3>
+    <ul>${rows || "<li>No trades captured yet.</li>"}</ul>
+  `;
+}
+
+function renderAlgorithmInsights(target, status) {
+  const insights = status?.training?.insights || [];
+  const rows = insights
+    .slice(-5)
+    .reverse()
+    .map(
+      (insight) => `
+        <li>
+          <strong>${insight.algorithm}</strong> (${insight.exchange} - ${insight.pair})
+          <span class="audit-detail-row">${JSON.stringify(insight.result)}</span>
+        </li>
+      `,
+    )
+    .join("");
+  target.innerHTML = `
+    <h3>Algorithm Insights</h3>
+    <ul>${rows || "<li>Waiting for training cycles...</li>"}</ul>
   `;
 }
 
@@ -82,9 +150,10 @@ function renderAuditLog(target, status) {
   const items = actions
     .map(
       (action) =>
-        `<li>${new Date(action.timestamp).toLocaleString()} – <strong>${action.action}</strong> ${JSON.stringify(
-          action.detail,
-        )}</li>`,
+        `<li>
+          ${new Date(action.timestamp).toLocaleString()} – <strong>${action.action}</strong>
+          ${formatAuditDetail(action.detail)}
+        </li>`,
     )
     .join("");
   target.innerHTML = `
@@ -93,26 +162,54 @@ function renderAuditLog(target, status) {
   `;
 }
 
+function formatAuditDetail(detail) {
+  if (!detail) {
+    return "";
+  }
+  const entries = Object.entries(detail)
+    .map(([key, value]) => {
+      const normalized = key.toLowerCase();
+      if (normalized.includes("key") || normalized.includes("secret")) {
+        return `<span class="audit-detail">${key}: configured</span>`;
+      }
+      if (Array.isArray(value)) {
+        return `<span class="audit-detail">${key}: ${value.length} items</span>`;
+      }
+      if (typeof value === "object" && value) {
+        return `<span class="audit-detail">${key}: {${Object.keys(value).join(",")}}</span>`;
+      }
+      return `<span class="audit-detail">${key}: ${value}</span>`;
+    })
+    .filter(Boolean);
+  return entries.length ? `<div class="audit-detail-row">${entries.join(" · ")}</div>` : "";
+}
+
 export async function initializeDashboard() {
   const dashboard = document.getElementById("dashboard");
   if (!dashboard) return;
   dashboard.innerHTML = `
     <div id="balance-summary"></div>
-    <div id="job-status"></div>
+    <div id="exchange-summary"></div>
     <div id="portfolio-chart"></div>
     <div id="training-progress"></div>
+    <div id="trade-history"></div>
+    <div id="algorithm-insights"></div>
     <div id="audit-log" class="audit-log"></div>
   `;
   const status = await fetchStatus();
   const summaryTarget = document.getElementById("balance-summary");
-  const jobsTarget = document.getElementById("job-status");
+  const exchangeTarget = document.getElementById("exchange-summary");
   const chartTarget = document.getElementById("portfolio-chart");
   const progressTarget = document.getElementById("training-progress");
+  const tradeTarget = document.getElementById("trade-history");
+  const insightsTarget = document.getElementById("algorithm-insights");
   const auditTarget = document.getElementById("audit-log");
   renderBalanceSummary(summaryTarget, status);
-  renderJobStatus(jobsTarget, status);
+  renderExchangeSummary(exchangeTarget, status);
   renderCharts(chartTarget, status);
   renderTrainingProgress(progressTarget, status);
+  renderTradeHistory(tradeTarget, status);
+  renderAlgorithmInsights(insightsTarget, status);
   renderAuditLog(auditTarget, status);
 
   const statusEl = document.getElementById("api-status");

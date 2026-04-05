@@ -36,6 +36,7 @@
 
 - The dashboard now surfaces background jobs, average slippage progress, and available markets, letting you verify that the Nestex client is polling the markets you care about.
 - Settings support entering API keys/secrets plus selecting which markets to include; the dashboard picks up those selections via the `/api/settings` endpoint and refreshes the status API automatically.
+- A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
 
 ### Workflow checklist
 

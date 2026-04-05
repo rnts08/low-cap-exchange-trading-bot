@@ -6,6 +6,7 @@ from typing import Dict, Iterable, Any
 
 import requests
 
+from backend.api_client import register_exchange
 from backend.exchanges.base import ExchangeClient
 
 
@@ -50,15 +51,26 @@ class NestexClient(ExchangeClient):
         payload.setdefault("timestamp", time.time())
         return payload
 
+    def validate_credentials(self) -> bool:
+        """Check that the stored API key/secret pair is valid."""
+        resp = self._private_post("checktoken", {})
+        return resp.get("status") == "token valid"
+
     def fetch_balances(self) -> Dict[str, float]:
         payload = self._private_post("balances", {})
-        return payload.get("balances", {})
+        balances = payload.get("balances", {}) or {}
+        return {asset: float(amount) for asset, amount in balances.items()}
 
     def fetch_tickers(self) -> Iterable[Dict[str, Any]]:
         resp = self.session.get(f"{self.PUBLIC_BASE}/tickers", timeout=10)
         resp.raise_for_status()
         data = resp.json()
-        raw = data.get("ticker", []) or data.get("data", []) or []
+        if isinstance(data, dict):
+            raw = data.get("ticker", []) or data.get("data", []) or data.get("tickers", []) or []
+        elif isinstance(data, list):
+            raw = data
+        else:
+            raw = []
         return [
             {
                 **ticker,
@@ -69,11 +81,11 @@ class NestexClient(ExchangeClient):
 
     def fetch_trades(self) -> Iterable[Dict[str, Any]]:
         payload = self._private_post("trades", {})
-        return payload.get("trades", [])
+        return payload.get("trades", []) or []
 
     def fetch_orders(self) -> Iterable[Dict[str, Any]]:
         payload = self._private_post("orders", {})
-        return payload.get("orders", [])
+        return payload.get("orders", []) or []
 
     def execute_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
         payload = {
@@ -90,3 +102,9 @@ class NestexClient(ExchangeClient):
 
     def _pair_to_ticker(self, pair: str) -> str:
         return pair.replace("/", "_").upper()
+
+
+register_exchange("nestex", lambda credentials: NestexClient(
+    api_key=credentials.get("api_key", ""),
+    api_secret=credentials.get("api_secret", ""),
+))

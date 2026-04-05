@@ -1,0 +1,119 @@
+"""Background manager that keeps training running when credentials exist."""
+
+import threading
+import time
+from typing import Iterable, Optional, Dict, List, Any, Tuple
+
+from backend.algorithms.registry import get_algorithms, Algorithm
+from backend.audit import log_action
+from backend.config import load_settings
+from backend.data_collector import collect_tick
+from backend.exchange_manager import ExchangeManager
+from backend.session_manager import create_session_context, snapshot_session_state
+from backend.training import compare_to_historical, compute_fee_slippage, simulate_ghost_trades
+
+
+class TrainingManager:
+    def __init__(self, exchange_name: str = "nestex") -> None:
+        self._exchange_name = exchange_name
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._stop_event = threading.Event()
+        self._pause_event = threading.Event()
+        self._state: str = "stopped"
+        self._session_id: Optional[int] = None
+        self._last_error: str = ""
+        self._last_cycle: float = 0.0
+        self._credentials: Dict[str, str] = {}
+        self._insights: List[Dict[str, Any]] = []
+        self._algorithms: List[Algorithm] = get_algorithms()
+        self._context_pairs: Dict[str, Tuple[str, ...]] = {}
+
+    def start(self) -> None:
+        if not self._thread.is_alive():
+            self._state = "initializing"
+            self._thread.start()
+
+    def pause(self) -> None:
+        if not self._pause_event.is_set():
+            self._pause_event.set()
+            self._state = "paused"
+            log_action("training_paused", {})
+
+    def resume(self) -> None:
+        if self._pause_event.is_set():
+            self._pause_event.clear()
+            self._state = "running"
+            log_action("training_resumed", {})
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        self._thread.join(timeout=2)
+        self._state = "stopped"
+
+    def status_snapshot(self) -> dict[str, object]:
+        return {
+            "state": "paused" if self._pause_event.is_set() else self._state,
+            "paused": self._pause_event.is_set(),
+            "last_cycle": self._last_cycle,
+            "last_error": self._last_error,
+            "session_id": self._session_id,
+            "pairs": self._context_pairs,
+            "insights": self._insights,
+        }
+
+    def _run(self) -> None:
+        while not self._stop_event.is_set():
+            config = load_settings()
+            if not any(creds.get("api_key") for creds in config.exchange_credentials.values()):
+                self._state = "waiting_credentials"
+                self._session_id = None
+                self._context_pairs = {}
+                self._credentials = {}
+                time.sleep(2)
+                continue
+            manager = ExchangeManager(config)
+            contexts = list(manager.contexts())
+            if not contexts:
+                self._state = "waiting_credentials"
+                time.sleep(2)
+                continue
+            if self._pause_event.is_set():
+                self._state = "paused"
+                time.sleep(1)
+                continue
+            self._state = "running"
+            try:
+                self._context_pairs = {ctx.name: ctx.pairs for ctx in contexts}
+                for ctx in contexts:
+                    trades = ctx.client.fetch_trades() or []
+                    for pair in ctx.pairs:
+                        snapshot = collect_tick(ctx.client, pair)
+                        ghost = simulate_ghost_trades(snapshot)
+                        compute_fee_slippage([ghost])
+                        list(compare_to_historical(pair, threshold=0.02))
+                        self._apply_algorithms(ctx.name, pair, snapshot, trades)
+                self._last_cycle = time.time()
+                if self._session_id:
+                    snapshot_session_state(self._session_id, {"last_cycle": self._last_cycle})
+                time.sleep(config.training_interval)
+            except Exception as exc:
+                self._last_error = str(exc)
+                log_action("training_cycle_error", {"error": self._last_error})
+                time.sleep(5)
+
+    def _apply_algorithms(
+        self, exchange: str, pair: str, snapshot: Dict[str, Any], trades: Iterable[Dict[str, Any]]
+    ) -> None:
+        context = {"exchange": exchange, "pair": pair, "snapshot": snapshot, "trades": trades}
+        for algorithm in self._algorithms:
+            result = algorithm.analyze(context)
+            if result:
+                insight = {
+                    "exchange": exchange,
+                    "pair": pair,
+                    "algorithm": algorithm.name,
+                    "result": result,
+                    "timestamp": time.time(),
+                }
+                self._insights.append(insight)
+        self._insights = self._insights[-16:]

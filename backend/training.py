@@ -58,7 +58,7 @@ def compare_to_historical(pair: str, threshold: float) -> Iterable[Dict[str, Any
 
 
 def record_training_metric(pair: str, metric: str, value: float) -> None:
-    conn = get_connection()
+    conn = get_trading_connection()
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO analytics (pair, metric, value) VALUES (?, ?, ?)",

@@ -23,7 +23,7 @@ class DataCollector(threading.Thread):
                 snapshot = self.client.fetch_orderbook(pair)
                 write_market_snapshot(pair, snapshot)
                 log_action("collect_snapshot", {"pair": pair, "timestamp": snapshot["timestamp"]})
-        time.sleep(self.interval)
+            time.sleep(self.interval)
 
     def stop(self):
         self._stop.set()
