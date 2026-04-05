@@ -2,21 +2,22 @@
 
 ## Data Flow
 
-- **Market ingestion:** shapes data from the Nestex private API into normalized snapshots (orderbooks, trades, balances) and persists them in SQLite.
-- **Analytics pipeline:** consumes snapshot history to compute fee/slippage, win/loss metrics, backpressure comparisons, and training dataset updates.
-- **Execution pipeline:** triggers actual trading decisions based on tuned parameters, current balances, and risk evaluations, while logging every attempt for audit/replay.
-- **Session continuity:** a shared registry keeps both pipelines aware of the current mode, configured trade limits, restricted pairs, and circuit breaker state so analytics and execution never diverge.
+- **Market ingestion:** `ExchangeManager` normalizes every exchange’s tickers, balances, and trades before the training manager or execution loops consume them, keeping the rest of the stack exchange-agnostic.
+- **Training pipeline:** the data collector grabs orderbooks from each enabled pair, writes snapshots to `trading.db`, and the training manager runs simulated ghost trades plus analytics so insights feed back into the session metadata.
+- **Execution pipeline:** once the mode flips, the execution loop walks through the same normalized context, evaluates risk/circuit-breaker state, and only places real orders when scripted constraints are satisfied.
+- **Session continuity:** `session_manager` tracks every training/execution cycle, merges metadata into `sessions`, and keeps the frontend toggles in sync so the dashboard always knows which mode is active and which pairs are restricted.
 
 ## Training Mode
 
-1. Collect live market data and mirror trades into simulated ("ghost") trades.
-2. Record the combined dataset with timestamps tied to historical sequences for replay/backpressure testing.
-3. Run analysis to adjust algorithm weights (slippage, price prediction bias) and surface suggested configuration tweaks.
-4. Persist the resulting analytics, epoch metrics, and differential graphs for the dashboard to visualize.
+1. ExchangeManager feeds the training manager with every enabled exchange.
+2. Collect live market data and mirror trades into simulated ("ghost") trades.
+3. Record the combined dataset with timestamps tied to historical sequences for replay/backpressure testing.
+4. Run analysis to adjust algorithm weights (slippage, price prediction bias) and surface suggested configuration tweaks.
+5. Persist the resulting analytics, epoch metrics, and differential graphs for the dashboard to visualize.
 
 ## Execution Mode
 
-1. Validate configured balances, pair restrictions, and knob settings loaded from the database.
+1. Validate configured balances, pair restrictions, and knob settings loaded from the database, and honor the training/execution toggle saved in `settings`.
 2. Use the latest analytics output to seed the trading strategy while enforcing circuit breakers (stop losses, max drawdown, stale market detection).
 3. Write every decision, outcome, and warning back into the shared database so training data reflects actual behavior for future tuning.
 4. Provide APIs for frontend controls to restrict execution to certain trading pairs or budgets mid-session.
@@ -24,7 +25,7 @@
 ## Persistence Layers
 
 - **SQLite schema:** settings, API keys, sessions, snapshots, trades, analytics, risk events, and circuit breaker logs.
-- **Data retention:** housekeeping routines prune snapshots older than `N` days and archive sessions marked as complete.
+- **Data retention:** housekeeping routines prune snapshots older than `N` days and archive sessions marked as complete while audit/history remain readable.
 - **Sync routines:** scheduled jobs keep the in-memory state aligned with persisted session metadata whenever modes switch or diagnostics run.
 
 ## Interfaces

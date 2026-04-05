@@ -2,58 +2,48 @@
 
 ## Configuration & Settings
 
-- `backend/config.py` loads/validates settings from SQLite, environment, or config files.
-- Provides `load_settings()` to hydrate mode parameters, API keys, risk limits, and `persist_settings()` for updates via frontend.
-- Settings include training/execution flags, permitted trading pairs, automation knobs, historical data retention windows, and execution budget caps.
+- `backend/config.py` loads and persists `AppConfig` from `system.db`, including mode (`training`/`execution`), enabled exchanges/pairs, API keys, and risk limits.
+- `persist_settings()` writes each field back to SQLite via `backend.db_system`, while `load_settings()` casts JSON and tuple fields back into the dataclass.
+- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the manager saves credentials, toggles enabled exchanges/pairs, cheats the mode switch, and logs every action for auditability.
 
 ## Exchange Integration
 
-- `backend/exchanges/base.py` defines `ExchangeClient` as an abstract interface for balances, orderbooks, tickers, and execution primitives.
-- `backend/exchanges/nestex.py` implements the Nestex public (`/api/cg`) and private (`/api/v2`) endpoints, throttling private calls to the documented five-second minimum gap and returning real balances, tickers, orderbooks, trades, orders, and limit order placements (see `Private API Document v1.1.pdf` and the public API PDF for payload examples).
-- `backend/api_client.py` acts as a factory (`get_exchange_client()`) so new exchange clients can be plugged in without touching the rest of the code.
+- `backend/exchanges/base.py` defines the `ExchangeClient` interface (orderbook, balances, tickers, trades, execution).
+- `backend/exchange_manager.py` exposes `ExchangeManager.contexts()` to feed every enabled exchange into the training/execution loops, plus helpers such as `available_pairs()`, `balance_summary()`, and `recent_trades()` that normalize tickers, asset names, and trade payloads so the rest of the system stays vendor‑agnostic.
+- Concrete clients such as `backend/exchanges/nestex.py` and `backend/exchanges/cexius.py` register themselves via `backend.api_client.register_exchange`, reuse the shared `normalize_pair()` helper, and throttle/compose requests according to each exchange’s documentation.
 
 ## Database Layer
 
-- `backend/db.py` sets up the SQLite schema via `initialize_schema()` and orchestrates connection pooling for background workers.
-- Persists snapshots (`write_market_snapshot()`), trades, risk events, sessions, analytics results, and training epochs.
-- Houses helper functions for reading historical price data and writing annotated ghost trade logs.
+- `backend/db_system.py` and `backend/db_trading.py` each expose `get_*_connection()` helpers and `initialize_*_schema()` functions that `backend.migrations.run_migrations()` calls before any service logic runs.
+- Trading snapshots, analytics, trades, and risk events strictly live in `trading.db`, while `settings`, `sessions`, and `audit_log` belong to `system.db`.
+- `backend/data_collector.write_market_snapshot()` writes normalized tick snapshots so downstream analytics can compare ghost trades to historical data later.
 
 ## Retention & Housekeeping
 
-- `backend/retention.py` defines `purge_old_snapshots()`, `archive_completed_sessions()`, and `compact_database()` to keep the SQLite file bounded.
-- Each background worker can call these routines on a schedule or when disk usage exceeds thresholds.
+- `backend/retention.py` exposes `purge_old_snapshots()`, `archive_completed_sessions()`, and `compact_database()` so you can wire CLI/workers to rotate old market data without touching system metadata.
+- Auditing/risk/training metrics are append-only, giving you a reliable trail even when the data collector prunes snapshots beyond the retention window.
 
-## Database Strategy
+## Training & Analytics
 
-- `docs/database.md` outlines the `system.db` vs `trading.db` split, the migration runner, and the credentials check that gate real trading.
-
-## Data Collection & Training Analytics
-
-- `backend/data_collector.py` runs a continuous loop calling `collect_tick()` to fetch orderbooks, trades, and balances, storing normalized snapshots along with event metadata.
-- `backend/training.py` consumes this data to `simulate_ghost_trades()`, `compute_fee_slippage()`, and `compare_to_historical()` to evaluate how simulated strategies track reality.
-- `backend/history.py` provides utilities for looking up past snapshots, generating backpressure comparisons, and producing correction graphs for the dashboard.
+- `backend/data_collector.py` provides `collect_tick(client, pair)`; the training manager calls this for every enabled pair before passing snapshots into analytics helpers.
+- `backend/training.py` runs `simulate_ghost_trades()`, `compute_fee_slippage()`, and `compare_to_historical()` to infer how simulated trades align with live markets.
+- `backend.algorithms` lets you register pluggable models; `TrainingManager._apply_algorithms()` iterates through the registry and stores the latest insight history used by the dashboard.
+- `backend/history.py` helps reconstruct correction graphs from stored snapshots for the dashboard’s analytics panels.
 
 ## Session & Mode Management
 
-- `backend/session_manager.py` keeps training and execution pipelines in sync.
-- `create_session_context()` seeds a session record, `apply_training_metrics()` updates tuning parameters after training epochs, and `snapshot_session_state()` records mode toggles.
-- Also provides `sync_training_state()`, `toggle_mode()`, and `track_mode_history()` helpers for frontend controls and CLI scripts.
+- `backend/session_manager.py` keeps the CLI scripts/frontends synchronized with the current mode. `create_session_context()`, `snapshot_session_state()`, and `apply_training_metrics()` touch the `sessions` table so analytics and execution share metadata.
+- `toggle_mode()` persists the desired mode/restricted pairs back into settings, and `track_mode_history()` streams recent session metadata for the dashboard.
+- The training manager uses `Forestη` to set `state`, `paused`, and `insights` snapshots that the frontend polls `/api/training` for.
 
 ## Execution & Risk Control
 
-- `backend/execution.py` drives actual trading when in execution mode, calling `plan_trade()` based on the freshest analytics.
-- `backend/risk.py` encapsulates `evaluate_risk()` logic (stop loss, max drawdown, stale data, budget exhaustion) and exposes hooks for logging risk events.
-- `backend/circuit_breakers.py` tracks persistent conditions and provides `apply_circuit_breakers()` and `wake_execution_loop()` to pause or resume trading when thresholds are breached.
+- `backend/execution.py` plans trades from the normalized orderbook data, respects risk evaluations, and logs every decision; actual order placement remains optional unless execution mode is active.
+- `backend/risk.py` and `backend.circuit_breakers.py` vertically slice the stop-loss, drawdown, and stale data rules. `evaluate_risk()` returns a boolean so `execution.wake_execution_loop()` can skip blocked pairs.
+- Training mode can stay active while execution is paused: `TrainingManager._run()` checks `config.mode` and only runs when `training` is selected, so toggling execution doesn’t halt analytics.
 
 ## Auditability
 
-- `backend/audit.py` ensures each action is logged to `audit_log`, letting operators trace decisions and reproduce successes/failures.
-- `backend/migrations.py`, `backend/db_system.py`, and `backend/db_trading.py` centralize schema creation per database, and `run_migrations()` is invoked before starting service or server to ensure idempotent table creation.
-
-## Integration Endpoints
-
-- Provide REST/WS endpoints for the frontend to query balances, training progress, execution status, and to trigger mode switches.
-- CLI scripts (`scripts/run_training.sh`, `scripts/run_execution.sh`) load the appropriate mode and call into the session manager along with background workers.
-- The lightweight HTTP server in `backend/server.py` exposes `/api/status` for the dashboard; `scripts/run_server.sh` boots it via the standard library so no external frameworks are required.
-- `backend/server.py` also serves `/api/tickers` for fresh market discovery and `/api/settings` to persist API credentials and filter market pairs from the settings UI.
-- `backend/service.py` orchestrates training/execution loops and is invoked by the shell scripts (and can be run directly via `python -m backend.service --mode training`).
+- `backend/audit.py` records every user action, configuration change, and warnings/errors so you can replay decisions via the `audit_log` table. The dashboard fetches recent actions and displays them in the log panel.
+- `backend/server.py` is the gateway: it calls `run_migrations()`, persists settings, starts `TrainingManager`, and serves `/api/status`, `/api/tickers`, `/ws/prices`, `/api/settings`, and `/api/training`.
+- `backend.service.py` wraps the long-running loops for training and execution; `scripts/run_training.sh`/`run_execution.sh` proxy to it for easy container orchestration.

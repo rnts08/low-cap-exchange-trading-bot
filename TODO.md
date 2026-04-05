@@ -1,45 +1,45 @@
 # TODO
 
 ## Stage 1: Architecture & Data Model
-- [ ] Capture the training/execution lifecycle, data flows, and persistence expectations.
+- [x] Capture the training/execution lifecycle, data flows, and persistence expectations.
   - Files: `docs/architecture.md`
   - Functions: `describe_training_pipeline()`, `describe_execution_pipeline()`, `map_data_flows()`
-- [ ] Define database separation and migration policy.
+- [x] Define database separation and migration policy.
   - Files: `docs/database.md`
   - Content: `system.db` vs `trading.db`, idempotent migrations, credential gating at startup
 
 ## Stage 2: Backend Modules
-- [ ] Build configuration, API access, and data persistence foundations.
-  - Files: `backend/config.py`, `backend/api_client.py`, `backend/db.py`
-  - Functions: `load_settings()`, `persist_settings()`, `get_exchange_client()`, `initialize_schema()`, `write_market_snapshot()`
-- [ ] Abstract exchange clients to support multiple providers.
-  - Files: `backend/exchanges/base.py`, `backend/exchanges/nestex.py`
+- [x] Build configuration, API access, and data persistence foundations.
+  - Files: `backend/config.py`, `backend/api_client.py`, `backend/db_system.py`, `backend/db_trading.py`
+  - Functions: `load_settings()`, `persist_settings()`, `get_exchange_client()`, `initialize_system_schema()`, `initialize_trading_schema()`
+- [x] Abstract exchange clients to support multiple providers.
+  - Files: `backend/exchanges/base.py`, `backend/exchanges/nestex.py`, `backend/exchanges/cexius.py`
   - Functions: `ExchangeClient.fetch_orderbook()`, `ExchangeClient.fetch_balances()`, `ExchangeClient.execute_order()`
-- [ ] Hook Nestex public/private APIs for real data and throttling.
+- [x] Hook Nestex public/private APIs for real data and throttling.
   - Files: `backend/exchanges/nestex.py`, `backend/service.py`, `docs/backend.md`
   - Functions: `fetch_tickers()`, `fetch_trades()`, `execute_order()`, `hydrate_pairs_from_market()`
-- [ ] Add idempotent migration stage for both databases.
+- [x] Add idempotent migration stage for both databases.
   - Files: `backend/db_system.py`, `backend/db_trading.py`, `backend/migrations.py`
   - Functions: `initialize_system_schema()`, `initialize_trading_schema()`, `run_migrations()`
-- [ ] Implement audit logging for every action.
+- [x] Implement audit logging for every action.
   - Files: `backend/audit.py`, `backend/session_manager.py`, `backend/data_collector.py`, `backend/execution.py`, `backend/training.py`, `backend/retention.py`, `backend/config.py`
   - Functions: `log_action()`, `fetch_recent_actions()`
-- [ ] Build online/offline persistence utilities and housekeeping.
+- [x] Build online/offline persistence utilities and housekeeping.
   - Files: `backend/retention.py`
   - Functions: `purge_old_snapshots()`, `archive_completed_sessions()`, `compact_database()`
-- [ ] Implement continuous market data capture + analytics for training mode.
+- [x] Implement continuous market data capture + analytics for training mode.
   - Files: `backend/data_collector.py`, `backend/training.py`, `backend/history.py`
   - Functions: `collect_tick()`, `simulate_ghost_trades()`, `compute_fee_slippage()`, `compare_to_historical()`, `record_training_metric()`
-- [ ] Implement stateful training session manager.
+- [x] Implement stateful training session manager.
   - Files: `backend/session_manager.py`
   - Functions: `create_session_context()`, `apply_training_metrics()`, `snapshot_session_state()`
-- [ ] Implement execution mode, circuit breakers, and trade control.
+- [x] Implement execution mode, circuit breakers, and trade control.
   - Files: `backend/execution.py`, `backend/risk.py`, `backend/circuit_breakers.py`
   - Functions: `plan_trade()`, `evaluate_risk()`, `apply_circuit_breakers()`, `wake_execution_loop()`, `record_risk_event()`, `is_blocked()`
-- [ ] Keep analytics + execution data synchronized.
+- [x] Keep analytics + execution data synchronized.
   - Files: `backend/session_manager.py`
   - Functions: `sync_training_state()`, `toggle_mode()`, `track_mode_history()`
-- [ ] Require Nestex credentials before data collection/trades.
+- [x] Require Nestex credentials before data collection/trades.
   - Files: `backend/service.py`, `backend/config.py`
   - Functions: `require_credentials()`, `ensure_settings()`
 
