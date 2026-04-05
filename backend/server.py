@@ -247,6 +247,7 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
 
 def run_server(port: int = 8000) -> None:
     run_migrations()
+    persist_settings(load_settings())
     TRAINING_MANAGER.start()
     server = HTTPServer(("0.0.0.0", port), TradingStatusHandler)
     log_action("start_server", {"port": port})
