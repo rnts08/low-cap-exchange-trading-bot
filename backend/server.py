@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from backend.api_client import available_exchanges
+from backend.exchanges import nestex, cexius  # noqa: F401 to register exchange clients
 from backend.audit import fetch_recent_actions, log_action
 from backend.config import load_settings, persist_settings
 from backend.db_trading import get_trading_connection
