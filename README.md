@@ -1,0 +1,39 @@
+# Nestex Market Maker
+
+## Local development with Docker
+
+1. Install Docker and Docker Compose (or use the Docker CLI with Compose support).
+2. Create a `.env` file (or export env vars) with your Nestex credentials:
+   ```env
+   NESTEX_API_KEY=your-key
+   NESTEX_API_SECRET=your-secret
+   ```
+3. Start the stack with persistent data:
+   ```bash
+   docker compose up --build
+   ```
+4. The backend server will listen on `http://localhost:8000` and serve both:
+   - `/` → the frontend dashboard (which polls `/api/status`).
+   - `/api/status` → the lightweight HTTP API that reports snapshots, analytics, risk events, and audit logs.
+5. Internally the Nestex client hits both the public (`/api/cg/tickers`, `/api/cg/orderbook`) and private (`/api/v2/balances`, `/api/v2/trades`, `/api/v2/placelimitorder`, etc.) APIs so balances, orderbooks, and markets reflect the real exchange (see `docs/backend.md` for details).
+
+### Data persistence
+
+- The Compose file mounts a named volume into `/app/data`, so `system.db` and `trading.db` persist between restarts.
+- The `/app/data` directory is created inside the container, and the named volume stores the actual files. You can inspect them by pausing the containers and running `docker compose run --rm app ls /app/data`.
+
+### Credentials & data collection
+
+- The service refuses to start trading until a valid API key/secret pair exists in `system.db`. By setting the `NESTEX_API_KEY` and `NESTEX_API_SECRET` environment variables, the service seeds the credentials automatically before persisting settings.
+- Once credentials are present, the dashboard can be used to monitor status, and you can use `scripts/run_training.sh` / `scripts/run_execution.sh` (outside of Docker) or extend the Compose stack with additional services for training/execution workers.
+
+### Containers & scripts
+
+- `scripts/run_training.sh` and `scripts/run_execution.sh` wrap `python -m backend.service` with the respective mode.
+- `scripts/run_server.sh` launches the same HTTP status server that `docker compose` runs inside the container.
+
+### Workflow checklist
+
+- After building/running the container, inspect logs via `docker compose logs --tail 20` to confirm the Nestex client started without errors and migrations completed.
+- Keep settings, migration, and audit documentation current before committing.
+- Commit changes with descriptive messages such as `feat: integrate Nestex APIs and docker stack` so future you can read what was done.

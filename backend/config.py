@@ -1,0 +1,68 @@
+"""Configuration helpers for the Nestex market maker."""
+
+from dataclasses import dataclass
+from typing import Iterable, Dict, Any
+
+import json
+
+from backend.audit import log_action
+from backend.db_system import get_system_connection
+
+
+@dataclass
+class AppConfig:
+    mode: str = "training"
+    api_key: str = ""
+    api_secret: str = ""
+    enabled_pairs: Iterable[str] = ("NEX/USDT",)
+    budget_per_pair: float = 100.0
+    max_drawdown: float = 5.0
+    retention_days: int = 30
+    training_interval: float = 1.0
+    execution_interval: float = 0.5
+
+
+def load_settings() -> AppConfig:
+    """Load the application settings from the system database."""
+    conn = get_system_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT key, value FROM settings")
+    raw = dict(cursor.fetchall())
+    conn.close()
+    fields: Dict[str, Any] = {}
+    for key, value in raw.items():
+        if key in AppConfig.__annotations__:
+            fields[key] = _cast_value(key, value)
+    return AppConfig(**fields)  # type: ignore[arg-type]
+
+
+def persist_settings(config: AppConfig) -> None:
+    """Persist the configuration back into the system database."""
+    conn = get_system_connection()
+    cursor = conn.cursor()
+    for field in config.__dataclass_fields__:
+        cursor.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (field, json.dumps(getattr(config, field))),
+        )
+    conn.commit()
+    conn.close()
+    log_action("persist_settings", {field: getattr(config, field) for field in config.__dataclass_fields__})
+
+
+def _cast_value(key: str, raw_value: str) -> Any:
+    """Cast persisted settings to the AppConfig field type."""
+    field_type = AppConfig.__annotations__.get(key, str)
+    try:
+        parsed = json.loads(raw_value)
+    except json.JSONDecodeError:
+        parsed = raw_value
+    if key == "enabled_pairs" and isinstance(parsed, list):
+        return tuple(parsed)
+    if field_type == bool:
+        return bool(parsed)
+    if field_type == int:
+        return int(parsed)
+    if field_type == float:
+        return float(parsed)
+    return parsed

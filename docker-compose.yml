@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - data:/app/data
+    environment:
+      - NESTEX_API_KEY=${NESTEX_API_KEY:-}
+      - NESTEX_API_SECRET=${NESTEX_API_SECRET:-}
+    restart: unless-stopped
+
+volumes:
+  data:

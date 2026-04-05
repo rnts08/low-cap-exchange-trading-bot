@@ -1,0 +1,48 @@
+body {
+  font-family: system-ui, sans-serif;
+  background: #0d1021;
+  color: #f1f5f9;
+  margin: 0;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+header {
+  padding: 1rem;
+  background: #11152b;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+main {
+  padding: 1rem;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+section {
+  background: #1d2038;
+  padding: 1rem;
+  border-radius: 8px;
+}
+.balance-card {
+  margin-bottom: 1rem;
+}
+.audit-log ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.audit-log li {
+  padding: 0.25rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
