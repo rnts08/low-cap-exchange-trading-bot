@@ -44,6 +44,7 @@
 
 - `python3 -m pytest` runs both unit tests for the exchange abstraction and the lightweight status/e2e integration that spins up the HTTP handler with stubbed connections.
 - Tests are designed to avoid persisting data to `data/system.db` or `data/trading.db`; stubbed connections and in-memory data ensure your databases are untouched while verifying balances, pair normalization, and the `/api/status` contract.
+- `tests/test_algorithms.py` ensures every pluggable strategy described in `docs/algorithm_plan.md` emits measurable insights using mock snapshots/trades so you can experiment with new heuristics without touching real exchanges.
 
 ### Workflow checklist
 
