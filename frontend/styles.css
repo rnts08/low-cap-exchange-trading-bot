@@ -81,6 +81,12 @@ section {
   margin-top: 0.75rem;
 }
 
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
 .form-actions {
   margin-top: 0.5rem;
   display: flex;
@@ -89,24 +95,66 @@ section {
 
 .pairs-actions button,
 .form-actions button {
-  background: #2563eb;
-  border: none;
-  color: white;
-  padding: 0.35rem 0.75rem;
-  border-radius: 4px;
+  background: #1d4fdc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+  padding: 0.35rem 0.85rem;
+  border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: background 0.2s ease, border 0.2s ease;
 }
 
 .pairs-actions button:hover,
 .form-actions button:hover {
   background: #1d4fdc;
+  border-color: #2563eb;
 }
 
 .pairs-actions button:focus-visible,
 .form-actions button:focus-visible {
   outline: 2px solid #9de5b4;
+}
+
+.mode-section {
+  margin-top: 0.75rem;
+  padding: 0.65rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mode-switch {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.mode-button {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #e2e8f0;
+  padding: 0.35rem 0.85rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border 0.2s ease, background 0.2s ease;
+  text-transform: capitalize;
+}
+
+.mode-button.active {
+  background: #2563eb;
+  border-color: #1d4fdc;
+}
+
+.mode-button:hover {
+  border-color: #60a5fa;
+}
+
+.mode-help {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: rgba(226, 232, 240, 0.8);
 }
 
 .settings-message {
@@ -177,6 +225,136 @@ section {
   border-radius: 4px;
   padding: 0.2rem 0.5rem;
   font-size: 0.8rem;
+}
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.stat-card {
+  padding: 0.85rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  min-height: 160px;
+}
+
+.stat-card h3 {
+  margin-top: 0;
+  margin-bottom: 0.6rem;
+  font-size: 1.15rem;
+}
+
+.stat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+@media (min-width: 780px) {
+  .stat-row {
+    flex-direction: row;
+  }
+}
+
+.stat-card .stat-note {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.7);
+  margin-top: 0.4rem;
+}
+
+.mini-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.45rem;
+  margin-right: 0.25rem;
+  margin-bottom: 0.35rem;
+  background: rgba(37, 99, 235, 0.15);
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+.snapshot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+}
+
+.progress-track {
+  height: 6px;
+  background: rgba(226, 232, 240, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 0.4rem;
+}
+
+.progress-track.muted {
+  background: rgba(226, 232, 240, 0.2);
+}
+
+.progress-track.small {
+  height: 4px;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: #4ade80;
+  border-radius: inherit;
+}
+
+.progress-fill.soft {
+  background: #34d399;
+}
+
+.progress-fill.buy {
+  background: #60a5fa;
+}
+
+.progress-fill.sell {
+  background: #fb7185;
+}
+
+.pnl-bars {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.pnl-bar {
+  flex: 1;
+}
+
+.pnl-bar span {
+  display: block;
+  font-size: 0.75rem;
+  margin-bottom: 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.analytics-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.analytics-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.analytics-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
 }
 .audit-log ul {
   list-style: none;

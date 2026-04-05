@@ -7,6 +7,7 @@ import requests
 
 from backend.api_client import register_exchange
 from backend.exchanges.base import ExchangeClient
+from backend.pair_utils import normalize_pair
 
 
 class CexiusClient(ExchangeClient):
@@ -52,13 +53,13 @@ class CexiusClient(ExchangeClient):
     def fetch_tickers(self) -> Iterable[Dict[str, Any]]:
         resp = self._public_get("/markets/tickers")
         tickers = resp.get("data") or resp.get("tickers") or []
-        return [
-            {
-                **ticker,
-                "pair": ticker.get("market") or ticker.get("symbol"),
-            }
-            for ticker in tickers
-        ]
+        normalized_tickers: list[Dict[str, Any]] = []
+        for ticker in tickers:
+            pair = normalize_pair(ticker.get("market") or ticker.get("symbol"))
+            if not pair:
+                continue
+            normalized_tickers.append({**ticker, "pair": pair})
+        return normalized_tickers
 
     def fetch_trades(self) -> Iterable[Dict[str, Any]]:
         resp = self._public_get("/trading/trades")

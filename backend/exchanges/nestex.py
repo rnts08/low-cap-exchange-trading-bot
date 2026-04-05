@@ -8,6 +8,7 @@ import requests
 
 from backend.api_client import register_exchange
 from backend.exchanges.base import ExchangeClient
+from backend.pair_utils import normalize_pair
 
 
 class NestexClient(ExchangeClient):
@@ -71,13 +72,14 @@ class NestexClient(ExchangeClient):
             raw = data
         else:
             raw = []
-        return [
-            {
-                **ticker,
-                "pair": ticker.get("ticker_id", "").replace("_", "/"),
-            }
-            for ticker in raw
-        ]
+        tickers: list[Dict[str, Any]] = []
+        for entry in raw:
+            pair = self._extract_pair(entry)
+            if not pair:
+                continue
+            base = entry if isinstance(entry, dict) else {}
+            tickers.append({**base, "pair": pair})
+        return tickers
 
     def fetch_trades(self) -> Iterable[Dict[str, Any]]:
         payload = self._private_post("trades", {})
@@ -99,6 +101,22 @@ class NestexClient(ExchangeClient):
 
     def cancel_order(self, order_id: int) -> Dict[str, Any]:
         return self._private_post("cancelorder", {"order_id": str(order_id)})
+
+    def _extract_pair(self, entry: Any) -> str | None:
+        if isinstance(entry, dict):
+            raw = (
+                entry.get("ticker_id")
+                or entry.get("pair")
+                or entry.get("market")
+                or entry.get("symbol")
+            )
+        elif isinstance(entry, (list, tuple)) and entry:
+            raw = entry[0]
+        elif isinstance(entry, str):
+            raw = entry
+        else:
+            return None
+        return normalize_pair(str(raw))
 
     def _pair_to_ticker(self, pair: str) -> str:
         return pair.replace("/", "_").upper()

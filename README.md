@@ -16,6 +16,7 @@
    - `/` → the frontend dashboard (which polls `/api/status`).
    - `/api/status` → the lightweight HTTP API that reports snapshots, analytics, risk events, and audit logs.
 5. Internally the Nestex client hits both the public (`/api/cg/tickers`, `/api/cg/orderbook`) and private (`/api/v2/balances`, `/api/v2/trades`, `/api/v2/placelimitorder`, etc.) APIs so balances, orderbooks, and markets reflect the real exchange (see `docs/backend.md` for details).
+   The service also registers additional exchange clients (Nestex and Cexius today) so the dashboard can normalize every balance, ticker, and trade without per-exchange branching. Training resumes automatically once any configured exchange has valid credentials; execution must still be enabled deliberately via the UI mode switch.
 
 ### Data persistence
 
@@ -37,6 +38,12 @@
 - The dashboard now surfaces background jobs, average slippage progress, and available markets, letting you verify that the Nestex client is polling the markets you care about.
 - Settings support entering API keys/secrets plus selecting which markets to include; the dashboard picks up those selections via the `/api/settings` endpoint and refreshes the status API automatically.
 - A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
+- The dashboard now presents training cards, analytics bars, and P&L summaries so you can compare ghost trades with live fills, and the settings panel exposes exchange toggles plus a training/execution mode switch that flips the backend state.
+
+### Testing
+
+- `python3 -m pytest` runs both unit tests for the exchange abstraction and the lightweight status/e2e integration that spins up the HTTP handler with stubbed connections.
+- Tests are designed to avoid persisting data to `data/system.db` or `data/trading.db`; stubbed connections and in-memory data ensure your databases are untouched while verifying balances, pair normalization, and the `/api/status` contract.
 
 ### Workflow checklist
 

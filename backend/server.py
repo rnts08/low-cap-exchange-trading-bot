@@ -92,16 +92,7 @@ def _response_payload() -> Dict[str, Any]:
     manager = ExchangeManager(config)
     balance_summary = manager.balance_summary()
     available_pairs = manager.available_pairs()
-    recent_trades: List[Dict[str, Any]] = []
-    for ctx in manager.contexts():
-        try:
-            trades = ctx.client.fetch_trades() or []
-        except Exception:
-            continue
-        for trade in trades[:10]:
-            enriched = dict(trade)
-            enriched.setdefault("exchange", ctx.name)
-            recent_trades.append(enriched)
+    recent_trades = manager.recent_trades(limit_per_exchange=12)
     payload = {
         "mode": config.mode,
         "balances": balance_summary,
@@ -209,9 +200,8 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
                 config.exchange_credentials[exchange] = creds
         if "enabled_exchanges" in payload and isinstance(payload["enabled_exchanges"], list):
             ext = [name for name in payload["enabled_exchanges"] if name in available_exchanges()]
-            if ext:
-                config.enabled_exchanges = tuple(ext)
-                updated["enabled_exchanges"] = len(ext)
+            config.enabled_exchanges = tuple(ext)
+            updated["enabled_exchanges"] = len(ext)
         if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):
             pairs_map: Dict[str, List[str]] = {}
             for token in payload["enabled_pairs"]:
@@ -223,6 +213,9 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             for exchange, pair_list in pairs_map.items():
                 config.enabled_pairs = {**config.enabled_pairs, exchange: tuple(pair_list)}
             updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
+        if "mode" in payload and payload["mode"] in ("training", "execution"):
+            config.mode = payload["mode"]
+            updated["mode"] = config.mode
         persist_settings(config)
         log_action("settings_update", {"updated": updated})
         manager = ExchangeManager(config)

@@ -44,16 +44,16 @@
   - Functions: `require_credentials()`, `ensure_settings()`
 
 ## Stage 3: Frontend Interfaces
-- [ ] Create dashboard view for balances, P&L, graphs, training status, API health.
+- [x] Create dashboard view for balances, P&L, graphs, training status, API health.
   - Files: `frontend/index.html`, `frontend/styles.css`, `frontend/app.js`, `frontend/dashboard.js`
   - Functions/behaviors: `renderBalanceSummary()`, `renderCharts()`, `renderTrainingProgress()`, `renderJobStatus()`, `initializeDashboard()`
-- [ ] Add trading/analysis controls and simulated trade overlays.
+- [x] Add trading/analysis controls and simulated trade overlays.
   - Files: `frontend/trading_panel.js`, `frontend/settings_panel.js`
   - Functions/behaviors: `showActiveTrades()`, `drawSimulatedTrades()`, `initializeTradingPanel()`
-- [ ] Provide settings interface for API keys, pair restrictions, housekeeping.
+- [x] Provide settings interface for API keys, pair restrictions, housekeeping.
   - Files: `frontend/settings_panel.js`, `frontend/settings.css`
   - Functions: `renderSettingsForm()`, `buildPairsList()`, `persistSettings()`, `initializeSettingsPanel()`
-- [ ] Surface job/background status and available markets on the dashboard.
+- [x] Surface job/background status and available markets on the dashboard.
   - Files: `frontend/dashboard.js`, `frontend/styles.css`
   - Behaviors: `analytics_summary`, `background_jobs section`, `available_pairs count`
 

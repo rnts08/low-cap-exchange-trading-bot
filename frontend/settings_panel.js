@@ -115,30 +115,64 @@ function renderSettingsForm(target, status, message = "") {
   const settings = status?.settings || {};
   const availablePairs = status?.available_pairs || [];
   const selectedPairs = deriveDefaultPairs(status);
+  const supportedExchanges = settings.supported_exchanges || [];
+  const enabledExchanges = settings.enabled_exchanges || [];
+  const primaryExchange =
+    enabledExchanges[0] || supportedExchanges[0] || "";
+  const primaryCreds =
+    (settings.exchange_credentials || {})[primaryExchange] || {};
+  const mode = status?.mode || "training";
   target.innerHTML = `
     <h2>Settings</h2>
     <form id="settings-form">
-      <label>API Key
-        <input type="text" name="apiKey" value="" placeholder="${settings.api_key ? "Configured" : ""}" />
-      </label>
-      <label>API Secret
-        <input type="password" name="apiSecret" value="" placeholder="${settings.api_secret ? "Configured" : ""}" />
-      </label>
-      <label>Exchange
-        <select id="exchange-selector" name="exchange">
-          ${settings.supported_exchanges
+      <div class="form-grid">
+        <label>Exchange
+          <select id="exchange-selector" name="exchange">
+            ${
+              supportedExchanges.length
+                ? supportedExchanges
+                    .map(
+                      (exchange) => `
+                        <option value="${exchange}" ${
+                        primaryExchange === exchange ? "selected" : ""
+                      }>${exchange}</option>
+                      `,
+                    )
+                    .join("")
+                : '<option value="" disabled>No exchanges registered</option>'
+            }
+          </select>
+        </label>
+        <label>API Key
+          <input type="text" name="apiKey" value="" placeholder="${
+            primaryCreds.api_key ? "Configured" : ""
+          }" />
+        </label>
+        <label>API Secret
+          <input type="password" name="apiSecret" value="" placeholder="${
+            primaryCreds.api_secret ? "Configured" : ""
+          }" />
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="button" id="save-api">Save API credentials</button>
+      </div>
+      <div class="mode-section">
+        <p>Active mode: <strong>${mode}</strong></p>
+        <div class="mode-switch">
+          ${["training", "execution"]
             .map(
-              (exchange) => `
-                <option value="${exchange}" ${
-            (settings.enabled_exchanges || []).includes(exchange) ? "" : ""
-          }>${exchange}</option>
+              (modeOption) => `
+                <button type="button" class="mode-button ${
+                mode === modeOption ? "active" : ""
+              }" data-mode="${modeOption}">
+                  ${modeOption.charAt(0).toUpperCase() + modeOption.slice(1)}
+                </button>
               `,
             )
             .join("")}
-        </select>
-      </label>
-      <div class="form-actions">
-        <button type="button" id="save-api">Save API credentials</button>
+        </div>
+        <p class="mode-help">Training mode gathers data + simulates trades; execution mode respects circuit breakers.</p>
       </div>
       <div class="form-section">
         <p>Select trading pairs to include:</p>
@@ -156,14 +190,11 @@ function renderSettingsForm(target, status, message = "") {
     availablePairs,
     selectedPairs,
   );
-  const exchangeWrapper = target.querySelector("form");
-  if (exchangeWrapper) {
-    renderExchangeSelectors(
-      exchangeWrapper,
-      status?.settings?.supported_exchanges || [],
-      status?.settings?.enabled_exchanges || [],
-    );
-  }
+  renderExchangeSelectors(
+    target.querySelector("#settings-form"),
+    supportedExchanges,
+    enabledExchanges,
+  );
   renderTrainingControls(target, status?.training);
 }
 
@@ -234,10 +265,33 @@ async function saveTradePairs(panel) {
     } else if (messageEl) {
       messageEl.textContent = `Unable to save trade pairs: ${data.error ?? data.message}`;
     }
+    } catch (error) {
+      console.error("Failed to save trade pairs", error);
+      if (messageEl) {
+        messageEl.textContent = "Trade pairs save failed.";
+      }
+    }
+  }
+
+async function updateMode(panel, mode) {
+  const messageEl = panel.querySelector("#settings-message");
+  if (!mode) return;
+  try {
+    const resp = await fetch(SETTINGS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    const data = await resp.json();
+    if (resp.ok && data.success) {
+      await refreshSettingsPanel(`Mode switched to ${mode}.`);
+    } else if (messageEl) {
+      messageEl.textContent = `Mode update failed: ${data.error ?? data.message}`;
+    }
   } catch (error) {
-    console.error("Failed to save trade pairs", error);
+    console.error("Mode update error", error);
     if (messageEl) {
-      messageEl.textContent = "Trade pairs save failed.";
+      messageEl.textContent = `Mode update failed: ${error.message}`;
     }
   }
 }
@@ -299,6 +353,9 @@ function renderTrainingControls(panel, training) {
 function attachSettingsHandlers(panel) {
   panel.querySelector("#save-api")?.addEventListener("click", () => saveApiCredentials(panel));
   panel.querySelector("#save-pairs")?.addEventListener("click", () => saveTradePairs(panel));
+  panel.querySelectorAll(".mode-button").forEach((button) => {
+    button.addEventListener("click", () => updateMode(panel, button.dataset.mode));
+  });
 }
 
 async function refreshSettingsPanel(message = "") {

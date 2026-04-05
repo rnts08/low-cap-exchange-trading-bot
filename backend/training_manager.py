@@ -77,6 +77,10 @@ class TrainingManager:
                 self._state = "waiting_credentials"
                 time.sleep(2)
                 continue
+            if config.mode != "training":
+                self._state = "idle"
+                time.sleep(1)
+                continue
             if self._pause_event.is_set():
                 self._state = "paused"
                 time.sleep(1)

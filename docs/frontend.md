@@ -1,19 +1,19 @@
 # Frontend Overview
 
 ## Dashboard
-- Displays key balance information, P&L, win/loss ratio, and number of trades.
-- Includes API status indicator, portfolio value graph, exchange balances, and training progress bar.
-- Correction graph visualizes simulated vs actual values, while an equity bond curve traces performance over time.
+- Displays key balance information, P&L breakdown, analytics bars, and training status cards so you can see how every enabled exchange contributes to the model.
+- Shows the dashboard-level API heartbeat, portfolio snapshots, background job status, and recent trade feed for normalized data from all exchanges.
+- Provides progress bars that compare average slippage and insight throughput, alongside quick-hit metrics for the training loop and insight history.
 
 ## Trading Interface
-- Shows live trades executed during execution mode and simulated trades during training.
-- Prices and quantities rendered with eight decimal places.
-- Supports toggling simulated trade overlays to compare ghost trades against real orders.
+- Shows live trades executed during execution mode and simulated trades during training, with each row annotated by exchange, side, price, quantity, and timestamp.
+- Prices and quantities rendered with eight decimal places so the UI tracks tiny price moves across low-cap markets.
+- Displays a simulation overlay whenever training is active so you can compare ghost activity with the recent order feed.
 
 ## Settings
-- Lets users manage API keys, pair restrictions, run modes, algorithm parameters, and housekeeping controls.
-- Includes inputs for retention policy, training/execution intervals, and execution budget caps.
-- Provides buttons to switch modes, refresh analytics, and trigger retention operations.
+- Lets users manage API keys for each registered exchange, pair restrictions, and housekeeping (mode selection, retention, budget).
+- Includes exchange toggles, a pair grid that defaults to balances with coins, and separate actions to save API credentials or pair selections.
+- Provides a training/execution mode switch so you can pause the analytics loop when switching to real trades and resume once the algorithm is dialed in.
 
 ## Architecture
 - Built on vanilla HTML/CSS/JS.
