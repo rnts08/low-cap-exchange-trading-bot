@@ -1,4 +1,4 @@
-const API_URL = "/api/status";
+const STATUS_API = "/api/status";
 
 function formatDecimal(value) {
   const numeric = Number(value);
@@ -10,7 +10,7 @@ function formatDecimal(value) {
 
 async function fetchStatus() {
   try {
-    const resp = await fetch(API_URL);
+    const resp = await fetch(STATUS_API);
     if (!resp.ok) {
       throw new Error(`Status ${resp.status}`);
     }
@@ -29,6 +29,7 @@ function renderBalanceSummary(target, status) {
       <p>USDT: ${formatDecimal(balances.USDT ?? "--")}</p>
       <p>NEX: ${formatDecimal(balances.NEX ?? "--")}</p>
       <p>Mode: ${status?.mode ?? "unknown"}</p>
+      <p>Available markets: ${status?.available_pairs?.length ?? 0}</p>
     </div>
   `;
 }
@@ -36,19 +37,43 @@ function renderBalanceSummary(target, status) {
 function renderCharts(target, status) {
   const snapshotCount = status?.snapshots?.length ?? 0;
   target.innerHTML = `
-    <h3>Portfolio Snapshot Count</h3>
+    <h3>Portfolio Snapshots</h3>
     <p>${snapshotCount} snapshots stored</p>
     <div class="chart">Corrections: ${snapshotCount ? "active" : "warming up"}</div>
   `;
 }
 
 function renderTrainingProgress(target, status) {
-  const avgSlippageRaw = status?.analytics?.find((row) => row.metric === "avg_slippage")?.value;
-  const avgSlippage = Number(avgSlippageRaw) || 0;
+  const avgSlippage = Number(status?.analytics_summary?.avg_slippage) || 0;
+  const progress = Math.min(100, avgSlippage * 10);
   target.innerHTML = `
     <h3>Training Progress</h3>
-    <progress value="${avgSlippage}" max="100"></progress>
-    <p>Average slippage: ${avgSlippageRaw ? formatDecimal(avgSlippageRaw) : "n/a"}</p>
+    <progress value="${progress}" max="100"></progress>
+    <p>Average slippage: ${avgSlippage ? formatDecimal(avgSlippage) : "n/a"}</p>
+  `;
+}
+
+function renderJobStatus(target, status) {
+  const jobs = status?.background_jobs ?? [];
+  if (!jobs.length) {
+    target.innerHTML = `<h3>Background Jobs</h3><p>Awaiting workload data.</p>`;
+    return;
+  }
+  target.innerHTML = `
+    <h3>Background Jobs</h3>
+    <ul>
+      ${jobs
+        .map(
+          (job) => `
+            <li>
+              <strong>${job.mode}</strong> (started ${new Date(job.started).toLocaleString()})
+              <p>Status: ${job.metadata.status || "idle"}</p>
+              <p>Pairs: ${job.metadata.pairs ? job.metadata.pairs.join(", ") : "---"}</p>
+            </li>
+          `,
+        )
+        .join("")}
+    </ul>
   `;
 }
 
@@ -57,7 +82,9 @@ function renderAuditLog(target, status) {
   const items = actions
     .map(
       (action) =>
-        `<li>${action.timestamp} – <strong>${action.action}</strong> ${JSON.stringify(action.detail)}</li>`,
+        `<li>${new Date(action.timestamp).toLocaleString()} – <strong>${action.action}</strong> ${JSON.stringify(
+          action.detail,
+        )}</li>`,
     )
     .join("");
   target.innerHTML = `
@@ -71,16 +98,19 @@ export async function initializeDashboard() {
   if (!dashboard) return;
   dashboard.innerHTML = `
     <div id="balance-summary"></div>
+    <div id="job-status"></div>
     <div id="portfolio-chart"></div>
     <div id="training-progress"></div>
     <div id="audit-log" class="audit-log"></div>
   `;
   const status = await fetchStatus();
   const summaryTarget = document.getElementById("balance-summary");
+  const jobsTarget = document.getElementById("job-status");
   const chartTarget = document.getElementById("portfolio-chart");
   const progressTarget = document.getElementById("training-progress");
   const auditTarget = document.getElementById("audit-log");
   renderBalanceSummary(summaryTarget, status);
+  renderJobStatus(jobsTarget, status);
   renderCharts(chartTarget, status);
   renderTrainingProgress(progressTarget, status);
   renderAuditLog(auditTarget, status);

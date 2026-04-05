@@ -55,4 +55,5 @@
 - Provide REST/WS endpoints for the frontend to query balances, training progress, execution status, and to trigger mode switches.
 - CLI scripts (`scripts/run_training.sh`, `scripts/run_execution.sh`) load the appropriate mode and call into the session manager along with background workers.
 - The lightweight HTTP server in `backend/server.py` exposes `/api/status` for the dashboard; `scripts/run_server.sh` boots it via the standard library so no external frameworks are required.
+- `backend/server.py` also serves `/api/tickers` for fresh market discovery and `/api/settings` to persist API credentials and filter market pairs from the settings UI.
 - `backend/service.py` orchestrates training/execution loops and is invoked by the shell scripts (and can be run directly via `python -m backend.service --mode training`).

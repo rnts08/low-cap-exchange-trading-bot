@@ -10,6 +10,7 @@ from backend.config import AppConfig, load_settings, persist_settings
 from backend.data_collector import DataCollector, collect_tick
 from backend.execution import wake_execution_loop
 from backend.migrations import run_migrations
+from backend.session_manager import create_session_context, snapshot_session_state
 from backend.training import simulate_ghost_trades, compute_fee_slippage, compare_to_historical
 
 
@@ -55,6 +56,10 @@ def run_training_session(duration_seconds: int = 60) -> None:
     hydrate_pairs_from_market(config, client)
     collector = DataCollector(client, config.enabled_pairs, config.training_interval)
     collector.start()
+    session_id = create_session_context(
+        "training",
+        {"status": "running", "pairs": config.enabled_pairs},
+    )
     log_action("start_training_session", {"duration": duration_seconds})
     start = time.time()
     try:
@@ -69,6 +74,10 @@ def run_training_session(duration_seconds: int = 60) -> None:
         collector.stop()
         collector.join()
         log_action("end_training_session", {"duration": time.time() - start})
+        snapshot_session_state(
+            session_id,
+            {"status": "completed", "duration": time.time() - start, "pairs": config.enabled_pairs},
+        )
 
 
 def run_execution_session(duration_seconds: int = 60) -> None:
@@ -81,12 +90,20 @@ def run_execution_session(duration_seconds: int = 60) -> None:
     )
     log_action("start_execution_session", {"duration": duration_seconds})
     start = time.time()
+    session_id = create_session_context(
+        "execution",
+        {"status": "running", "pairs": config.enabled_pairs},
+    )
     try:
         while time.time() - start < duration_seconds:
             wake_execution_loop(client, config.enabled_pairs, config.budget_per_pair)
             time.sleep(config.execution_interval)
     finally:
         log_action("end_execution_session", {"duration": time.time() - start})
+        snapshot_session_state(
+            session_id,
+            {"status": "completed", "duration": time.time() - start, "pairs": config.enabled_pairs},
+        )
 
 
 def main() -> None:

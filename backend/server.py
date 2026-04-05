@@ -9,10 +9,13 @@ from typing import Any, Dict, List
 
 from backend.api_client import get_exchange_client
 from backend.audit import fetch_recent_actions, log_action
-from backend.config import load_settings
+from backend.config import load_settings, persist_settings
 from backend.db_trading import get_trading_connection
 from backend.db_system import get_system_connection
 from backend.migrations import run_migrations
+from backend.session_manager import track_mode_history
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status: int = 200) -> None:
@@ -23,7 +26,47 @@ def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status
     handler.wfile.write(json.dumps(data).encode())
 
 
-def get_status_payload() -> Dict[str, Any]:
+def _build_analytics_summary() -> Dict[str, Any]:
+    conn = get_trading_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT metric, AVG(value) as avg_value FROM analytics GROUP BY metric")
+    rows = cursor.fetchall()
+    conn.close()
+    return {row["metric"]: float(row["avg_value"]) for row in rows}
+
+
+def _collect_job_statuses() -> List[Dict[str, Any]]:
+    conn = get_system_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT mode, metadata, started FROM sessions ORDER BY started DESC LIMIT 5"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    statuses: List[Dict[str, Any]] = []
+    seen = set()
+    for row in rows:
+        mode = row["mode"]
+        if mode in seen:
+            continue
+        seen.add(mode)
+        metadata = {}
+        if row["metadata"]:
+            try:
+                metadata = json.loads(row["metadata"])
+            except json.JSONDecodeError:
+                metadata = {}
+        statuses.append(
+            {
+                "mode": mode,
+                "started": row["started"],
+                "metadata": metadata,
+            }
+        )
+    return statuses
+
+
+def _response_payload() -> Dict[str, Any]:
     conn = get_trading_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT pair, data, timestamp FROM snapshots ORDER BY timestamp DESC LIMIT 5")
@@ -41,18 +84,21 @@ def get_status_payload() -> Dict[str, Any]:
     sys_cursor.execute("SELECT mode, metadata, started FROM sessions ORDER BY started DESC LIMIT 1")
     last_session = sys_cursor.fetchone()
     sys_conn.close()
-
     config = load_settings()
-    try:
-        client = get_exchange_client(
-            "nestex",
-            {"api_key": config.api_key, "api_secret": config.api_secret},
-        )
-        balances = client.fetch_balances()
-    except Exception as exc:  # pragma: no cover - network stub
-        balances = {"error": str(exc)}
-
-    payload: Dict[str, Any] = {
+    client = None
+    available_pairs: List[str] = []
+    balances = {}
+    if config.api_key and config.api_secret:
+        try:
+            client = get_exchange_client(
+                "nestex",
+                {"api_key": config.api_key, "api_secret": config.api_secret},
+            )
+            balances = client.fetch_balances()
+            available_pairs = [ticker["pair"] for ticker in client.fetch_tickers() if ticker.get("pair")]
+        except Exception as exc:
+            balances = {"error": str(exc)}
+    payload = {
         "mode": config.mode,
         "balances": balances,
         "snapshots": snapshots,
@@ -60,11 +106,16 @@ def get_status_payload() -> Dict[str, Any]:
         "risk_events": risk_events,
         "recent_actions": fetch_recent_actions(20),
         "session": dict(last_session) if last_session else {},
+        "background_jobs": _collect_job_statuses(),
+        "analytics_summary": _build_analytics_summary(),
+        "available_pairs": available_pairs,
+        "settings": {
+            "api_key": config.api_key,
+            "enabled_pairs": config.enabled_pairs,
+        },
+        "recent_sessions": list(track_mode_history())[:5],
     }
     return payload
-
-
-STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def _guess_content_type(path: str) -> str:
@@ -73,25 +124,27 @@ def _guess_content_type(path: str) -> str:
 
 class TradingStatusHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        if self.path != "/api/status":
-            self.send_error(404, "Not found")
+        if self.path.startswith("/api/status"):
+            payload = _response_payload()
+            _json_response(self, payload)
             return
-        payload = get_status_payload()
-        _json_response(self, payload)
+        if self.path == "/api/tickers":
+            self.handle_tickers()
+            return
+        self.send_static_file()
+
+    def do_POST(self) -> None:
+        if self.path == "/api/settings":
+            self.handle_settings_post()
+            return
+        self.send_error(404, "Not found")
 
     def do_HEAD(self) -> None:
-        if self.path.startswith("/api/status"):
+        if self.path.startswith("/api/status") or self.path == "/api/tickers":
             self.send_response(200)
             self.end_headers()
-        else:
-            self.send_static_file()
-
-    def do_GET(self) -> None:
-        if self.path.startswith("/api/status"):
-            payload = get_status_payload()
-            _json_response(self, payload)
-        else:
-            self.send_static_file()
+            return
+        self.send_static_file()
 
     def send_static_file(self) -> None:
         path = self.path.split("?", 1)[0]
@@ -110,6 +163,51 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         self.end_headers()
         with open(target, "rb") as fh:
             self.wfile.write(fh.read())
+
+    def handle_tickers(self) -> None:
+        config = load_settings()
+        if not config.api_key or not config.api_secret:
+            _json_response(self, {"success": False, "message": "Credentials required"}, status=400)
+            return
+        try:
+            client = get_exchange_client(
+                "nestex",
+                {"api_key": config.api_key, "api_secret": config.api_secret},
+            )
+            tickers = client.fetch_tickers()
+            pairs = [ticker["pair"] for ticker in tickers if ticker.get("pair")]
+            _json_response(self, {"success": True, "tickers": tickers, "pairs": pairs})
+        except Exception as exc:
+            _json_response(self, {"success": False, "error": str(exc)}, status=500)
+
+    def handle_settings_post(self) -> None:
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length).decode()
+        payload = json.loads(body or "{}")
+        config = load_settings()
+        updated = {}
+        if "api_key" in payload:
+            config.api_key = payload["api_key"]
+            updated["api_key"] = True
+        if "api_secret" in payload:
+            config.api_secret = payload["api_secret"]
+            updated["api_secret"] = True
+        if "enabled_pairs" in payload:
+            config.enabled_pairs = tuple(payload["enabled_pairs"])
+            updated["enabled_pairs"] = len(config.enabled_pairs)
+        persist_settings(config)
+        log_action("settings_update", {"updated": updated})
+        available_pairs = []
+        if config.api_key and config.api_secret:
+            try:
+                client = get_exchange_client(
+                    "nestex",
+                    {"api_key": config.api_key, "api_secret": config.api_secret},
+                )
+                available_pairs = [ticker["pair"] for ticker in client.fetch_tickers() if ticker.get("pair")]
+            except Exception:
+                available_pairs = []
+        _json_response(self, {"success": True, "available_pairs": available_pairs})
 
 
 def run_server(port: int = 8000) -> None:

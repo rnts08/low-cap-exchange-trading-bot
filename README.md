@@ -32,6 +32,11 @@
 - `scripts/run_training.sh` and `scripts/run_execution.sh` wrap `python -m backend.service` with the respective mode.
 - `scripts/run_server.sh` launches the same HTTP status server that `docker compose` runs inside the container.
 
+### Dashboard improvements
+
+- The dashboard now surfaces background jobs, average slippage progress, and available markets, letting you verify that the Nestex client is polling the markets you care about.
+- Settings support entering API keys/secrets plus selecting which markets to include; the dashboard picks up those selections via the `/api/settings` endpoint and refreshes the status API automatically.
+
 ### Workflow checklist
 
 - After building/running the container, inspect logs via `docker compose logs --tail 20` to confirm the Nestex client started without errors and migrations completed.
