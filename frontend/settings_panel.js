@@ -100,6 +100,30 @@ function deriveDefaultPairs(status) {
   return selected.length ? selected : pairs.slice(0, DEFAULT_PAIR_LIMIT).map((entry) => `${entry.exchange}:${entry.pair}`);
 }
 
+function renderSettingsBalances(target, status) {
+  if (!target) return;
+  const balances = status?.balances || {};
+  const entries = Object.entries(balances)
+    .map(([exchange, assets]) => {
+      const assetRow = Object.entries(assets || {})
+        .map(([asset, amount]) => `<span class="asset-pill">${asset}: ${Number(amount).toFixed(4)}</span>`)
+        .join(" ");
+      return `
+        <div class="balance-exchange">
+          <strong>${exchange}</strong>
+          <div class="asset-row">${assetRow || "<em>no assets</em>"}</div>
+        </div>
+      `;
+    })
+    .join("");
+  target.innerHTML = `
+    <section class="stat-card settings-balance-card">
+      <h3>Balances</h3>
+      <div class="balance-card">${entries || "<p>No balances to display</p>"}</div>
+    </section>
+  `;
+}
+
 function renderExchangeSelectors(target, supported = [], enabled = []) {
   const enabledSet = new Set(enabled);
   const container = document.createElement("div");
@@ -135,6 +159,7 @@ function renderSettingsForm(target, status, message = "") {
   const mode = status?.mode || "training";
   target.innerHTML = `
     <h2>Settings</h2>
+    <div id="settings-balances" class="settings-balances"></div>
     <form id="settings-form">
       <div class="form-grid">
         <label>Exchange
@@ -201,6 +226,7 @@ function renderSettingsForm(target, status, message = "") {
     availablePairs,
     selectedPairs,
   );
+  renderSettingsBalances(target.querySelector("#settings-balances"), status);
   renderExchangeSelectors(
     target.querySelector("#settings-form"),
     supportedExchanges,

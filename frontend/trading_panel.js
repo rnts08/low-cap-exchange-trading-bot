@@ -1,12 +1,6 @@
-const STATUS_API = "/api/status";
+import { formatDecimal, buildSparkline } from "./utils.js";
 
-function formatDecimal(value) {
-  const numeric = Number(value);
-  if (Number.isFinite(numeric)) {
-    return numeric.toFixed(8);
-  }
-  return value ?? "--";
-}
+const STATUS_API = "/api/status";
 
 async function fetchStatus() {
   try {
@@ -44,23 +38,25 @@ function renderTradeTable(target, trades = []) {
     })
     .join("");
   target.innerHTML = `
-    <h2>Trades</h2>
-    <div class="trade-table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Pair</th>
-            <th>Side</th>
-            <th>Price</th>
-            <th>Quantity</th>
-            <th>When</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="5">No trades yet.</td></tr>'}
-        </tbody>
-      </table>
-    </div>
+    <article class="stat-card">
+      <h3>Recent trades</h3>
+      <div class="trade-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Pair</th>
+              <th>Side</th>
+              <th>Price</th>
+              <th>Quantity</th>
+              <th>When</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="5">No trades yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </article>
   `;
 }
 
@@ -74,14 +70,58 @@ function drawSimulatedTrades(target, training) {
   target.appendChild(overlay);
 }
 
-async function showActiveTrades() {
+function renderPerformanceCharts(target, status) {
+  if (!target) return;
+  const snapshots = status?.snapshots || [];
+  const midSeries = snapshots
+    .map((snapshot) => {
+      const book = snapshot.data || {};
+      const bids = book.bids || [];
+      const asks = book.asks || [];
+      if (!bids.length || !asks.length) {
+        return null;
+      }
+      const mid = (Number(bids[0].price) + Number(asks[0].price)) / 2;
+      return Number.isFinite(mid) ? mid : null;
+    })
+    .filter((value) => Number.isFinite(value));
+  const analytics = status?.analytics || [];
+  const slippageSeries = analytics
+    .filter((entry) => entry.metric === "avg_slippage")
+    .map((entry) => Number(entry.value));
+  const midChart = buildSparkline(midSeries);
+  const slipChart = buildSparkline(slippageSeries);
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Mid-price trend</h3>
+      ${midChart || "<p>No snapshots yet.</p>"}
+    </article>
+    <article class="stat-card chart-card">
+      <h3>Slippage history</h3>
+      ${slipChart || "<p>No slippage metrics yet.</p>"}
+    </article>
+  `;
+}
+
+async function refreshTradingPanel() {
   const panel = document.getElementById("trading-panel");
   if (!panel) return;
+  panel.innerHTML = `
+    <div class="trading-column">
+      <div id="trades-section"></div>
+      <div id="performance-section"></div>
+    </div>
+  `;
+  const tradesSection = panel.querySelector("#trades-section");
+  const performanceSection = panel.querySelector("#performance-section");
   const status = await fetchStatus();
-  renderTradeTable(panel, status?.recent_trades);
-  drawSimulatedTrades(panel, status?.training);
+  if (tradesSection) {
+    renderTradeTable(tradesSection, status?.recent_trades);
+    drawSimulatedTrades(tradesSection, status?.training);
+  }
+  renderPerformanceCharts(performanceSection, status);
 }
 
 export function initializeTradingPanel() {
-  showActiveTrades();
+  refreshTradingPanel();
 }

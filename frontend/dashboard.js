@@ -1,47 +1,9 @@
+import { formatDecimal, buildSparkline } from "./utils.js";
+
 const STATUS_API = "/api/status";
 const POLL_INTERVAL = 8000;
 const SPARKLINE_WIDTH = 160;
 const SPARKLINE_HEIGHT = 60;
-
-function formatDecimal(value) {
-  const numeric = Number(value);
-  if (Number.isFinite(numeric)) {
-    return numeric.toFixed(8);
-  }
-  return value ?? "--";
-}
-
-function buildSparkline(values, width = SPARKLINE_WIDTH, height = SPARKLINE_HEIGHT) {
-  if (!values || values.length < 2) {
-    return "";
-  }
-  const clean = values.filter((num) => Number.isFinite(num));
-  if (clean.length < 2) {
-    return "";
-  }
-  const min = Math.min(...clean);
-  const max = Math.max(...clean);
-  const range = Math.max(max - min, 1e-6);
-  const step = width / Math.max(clean.length - 1, 1);
-  const points = clean
-    .map((value, idx) => {
-      const x = idx * step;
-      const y = height - ((value - min) / range) * height;
-      return `${x},${y}`;
-    })
-    .join(" ");
-  return `
-    <svg
-      class="sparkline"
-      viewBox="0 0 ${width} ${height}"
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="sparkline"
-    >
-      <polyline points="${points}" />
-    </svg>
-  `;
-}
 
 function flattenPairMetadata(pairs) {
   if (!pairs) {
@@ -145,39 +107,6 @@ function renderModeControl(target, status) {
   );
 }
 
-function renderPerformanceCharts(target, status) {
-  if (!target) return;
-  const snapshots = status?.snapshots || [];
-  const midSeries = snapshots
-    .map((snapshot) => {
-      const book = snapshot.data || {};
-      const bids = book.bids || [];
-      const asks = book.asks || [];
-      if (!bids.length || !asks.length) {
-        return null;
-      }
-      const mid = (Number(bids[0].price) + Number(asks[0].price)) / 2;
-      return Number.isFinite(mid) ? mid : null;
-    })
-    .filter((value) => Number.isFinite(value));
-  const analytics = status?.analytics || [];
-  const slippageSeries = analytics
-    .filter((entry) => entry.metric === "avg_slippage")
-    .map((entry) => Number(entry.value));
-  const midChart = buildSparkline(midSeries);
-  const slipChart = buildSparkline(slippageSeries);
-  target.innerHTML = `
-    <article class="stat-card chart-card">
-      <h3>Mid-price trend</h3>
-      ${midChart || "<p>No snapshots yet.</p>"}
-    </article>
-    <article class="stat-card chart-card">
-      <h3>Slippage history</h3>
-      ${slipChart || "<p>No slippage metrics yet.</p>"}
-    </article>
-  `;
-}
-
 async function fetchStatus() {
   try {
     const resp = await fetch(STATUS_API);
@@ -189,34 +118,6 @@ async function fetchStatus() {
     console.warn("Dashboard status fetch failed", error);
     return null;
   }
-}
-
-function renderBalanceSummary(target, status) {
-  if (!target) return;
-  const balances = status?.balances || {};
-  const entries = Object.entries(balances)
-    .map(([exchange, assets]) => {
-      const assetRow = Object.entries(assets || {})
-        .map(
-          ([asset, amount]) =>
-            `<span class="asset-pill">${asset}: ${formatDecimal(amount)}</span>`,
-        )
-        .join("");
-      return `
-        <div class="balance-exchange">
-          <strong>${exchange}</strong>
-          <div class="asset-row">${assetRow || "<em>no assets</em>"}</div>
-        </div>
-      `;
-    })
-    .join("");
-  target.innerHTML = `
-    <article class="stat-card">
-      <h3>Balances</h3>
-      <div class="balance-card">${entries || "<p>No balances available.</p>"}</div>
-      <p class="mode-row">Mode: <strong>${status?.mode ?? "unknown"}</strong></p>
-    </article>
-  `;
 }
 
 function renderStatusGrid(target, status) {
@@ -539,54 +440,6 @@ function renderPnLOverview(target, status) {
   `;
 }
 
-function renderTradeHistory(target, status) {
-  if (!target) return;
-  const trades = status?.recent_trades || [];
-  const rows = trades
-    .slice(0, 10)
-    .map(
-      (trade) => {
-        const pair = trade.pair || trade.cur || trade.market || "unknown";
-        const side = (trade.side || trade.type || "unknown").toUpperCase();
-        const price = trade.price ?? trade.rate ?? trade.avg_price ?? trade.trade_price ?? "--";
-        const quantity = trade.quantity ?? trade.qty ?? "--";
-        const timestamp = trade.timestamp || trade.created || trade.time || "";
-        const formattedTime = timestamp ? new Date(timestamp).toLocaleString() : "";
-        return `
-          <tr>
-            <td>${trade.exchange || "unknown"}</td>
-            <td>${pair}</td>
-            <td>${side}</td>
-            <td>${formatDecimal(price)}</td>
-            <td>${formatDecimal(quantity)}</td>
-            <td>${formattedTime}</td>
-          </tr>
-        `;
-      },
-    )
-    .join("");
-  target.innerHTML = `
-    <h3>Recent trades</h3>
-    <div class="trade-table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Exchange</th>
-            <th>Pair</th>
-            <th>Side</th>
-            <th>Price</th>
-            <th>Quantity</th>
-            <th>When</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="6">No trades yet.</td></tr>'}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
 function renderAlgorithmInsights(target, status) {
   if (!target) return;
   const insights = status?.training?.insights || [];
@@ -679,9 +532,6 @@ let refreshTimer;
 
 async function refreshDashboard() {
   const status = await fetchStatus();
-  const summaryTarget = document.getElementById("balance-summary");
-  const tradesTarget = document.getElementById("trade-history");
-  const performanceTarget = document.getElementById("performance-charts");
   const trainingProgressTarget = document.getElementById("training-progress");
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
@@ -697,9 +547,6 @@ async function refreshDashboard() {
   const jobTarget = document.getElementById("job-status");
   const insightsTarget = document.getElementById("algorithm-insights");
   const auditTarget = document.getElementById("audit-log");
-  renderBalanceSummary(summaryTarget, status);
-  renderTradeHistory(tradesTarget, status);
-  renderPerformanceCharts(performanceTarget, status);
   renderTrainingProgress(trainingProgressTarget, status);
   renderTrainingOutcome(trainingOutcomeTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
@@ -726,35 +573,24 @@ export async function initializeDashboard() {
   if (!dashboard) return;
   dashboard.innerHTML = `
     <div class="panel-grid">
-      <div id="balance-summary"></div>
-      <div class="middle-column">
-        <div id="trade-history"></div>
-        <div id="performance-charts"></div>
-      </div>
-    </div>
-    <div class="panel-grid">
       <div id="training-progress"></div>
       <div id="training-outcome"></div>
-    </div>
-    <div class="panel-grid">
       <div id="analytics-summary"></div>
-      <div id="exchange-coverage"></div>
     </div>
     <div class="panel-grid">
+      <div id="exchange-coverage"></div>
       <div id="pair-insights"></div>
       <div id="mode-control"></div>
     </div>
     <div class="panel-grid">
       <div id="status-grid"></div>
       <div id="exchange-summary"></div>
+      <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
       <div id="pnl-summary"></div>
       <div id="portfolio-chart"></div>
-    </div>
-    <div class="panel-grid">
       <div id="algorithm-scores"></div>
-      <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
       <div id="job-status"></div>

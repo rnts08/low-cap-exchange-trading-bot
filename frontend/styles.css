@@ -23,7 +23,30 @@ main {
   padding: 1rem;
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.2fr);
+}
+
+#dashboard {
+  grid-column: 1 / 2;
+}
+
+#trading-panel {
+  grid-column: 2 / 3;
+}
+
+#settings-panel {
+  grid-column: 3 / 4;
+}
+
+@media (max-width: 1200px) {
+  main {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  #dashboard,
+  #trading-panel,
+  #settings-panel {
+    grid-column: auto;
+  }
 }
 
 section {
@@ -288,6 +311,12 @@ section {
   gap: 1rem;
 }
 
+.trading-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .panel-grid.full-width-row {
   grid-template-columns: repeat(3, minmax(240px, 1fr));
 }
@@ -439,4 +468,13 @@ section {
 }
 .audit-detail {
   display: inline;
+}
+
+.settings-balances {
+  margin-bottom: 0.75rem;
+}
+.settings-balance-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.75rem;
 }
