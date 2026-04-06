@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, List, Optional
 import requests
 
 from backend.api_client import register_exchange
+from backend.audit import log_action
 from backend.exchanges.base import ExchangeClient
 from backend.pair_utils import normalize_pair
 
@@ -23,7 +24,13 @@ class KlingexClient(ExchangeClient):
             {"User-Agent": "nestex-market-maker/1.0", "Content-Type": "application/json"}
         )
         self._pair_to_market: Dict[str, int] = {}
-        self._ensure_market_cache()
+        try:
+            self._ensure_market_cache()
+        except requests.RequestException as exc:  # pragma: no cover
+            log_action(
+                "exchange_init_failure",
+                {"exchange": "klingex", "error": str(exc)},
+            )
 
     def _auth_headers(self) -> Dict[str, str]:
         headers = {}
