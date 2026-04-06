@@ -1,19 +1,14 @@
-const STATUS_API = "/api/status";
 const SETTINGS_API = "/api/settings";
+import { getLatestStatus, refreshStatus, startStatusStream } from "./status_stream.js";
 
 const DEFAULT_PAIR_LIMIT = 8;
 
 async function fetchStatus() {
-  try {
-    const resp = await fetch(STATUS_API);
-    if (!resp.ok) {
-      throw new Error("Unable to fetch status");
-    }
-    return resp.json();
-  } catch (error) {
-    console.warn("Settings panel could not fetch status", error);
-    return null;
+  const cached = getLatestStatus();
+  if (cached) {
+    return cached;
   }
+  return refreshStatus();
 }
 
 function flattenEnabledPairs(enabledPairs) {
@@ -480,5 +475,6 @@ async function refreshSettingsPanel(message = "") {
 }
 
 export async function initializeSettingsPanel() {
+  startStatusStream();
   await refreshSettingsPanel();
 }

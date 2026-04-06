@@ -1,19 +1,5 @@
 import { formatDecimal, buildSparkline } from "./utils.js";
-
-const STATUS_API = "/api/status";
-
-async function fetchStatus() {
-  try {
-    const resp = await fetch(STATUS_API);
-    if (!resp.ok) {
-      throw new Error(`Status ${resp.status}`);
-    }
-    return resp.json();
-  } catch (error) {
-    console.warn("Trading panel status fetch failed", error);
-    return null;
-  }
-}
+import { subscribeStatus, refreshStatus, startStatusStream } from "./status_stream.js";
 
 function renderTradeTable(target, trades = []) {
   const rows = (trades || [])
@@ -103,18 +89,11 @@ function renderPerformanceCharts(target, status) {
   `;
 }
 
-async function refreshTradingPanel() {
+function refreshTradingPanel(status) {
   const panel = document.getElementById("trading-panel");
-  if (!panel) return;
-  panel.innerHTML = `
-    <div class="trading-column">
-      <div id="trades-section"></div>
-      <div id="performance-section"></div>
-    </div>
-  `;
+  if (!panel || !status) return;
   const tradesSection = panel.querySelector("#trades-section");
   const performanceSection = panel.querySelector("#performance-section");
-  const status = await fetchStatus();
   if (tradesSection) {
     renderTradeTable(tradesSection, status?.recent_trades);
     drawSimulatedTrades(tradesSection, status?.training);
@@ -123,5 +102,15 @@ async function refreshTradingPanel() {
 }
 
 export function initializeTradingPanel() {
-  refreshTradingPanel();
+  const panel = document.getElementById("trading-panel");
+  if (!panel) return;
+  panel.innerHTML = `
+    <div class="trading-column">
+      <div id="trades-section"></div>
+      <div id="performance-section"></div>
+    </div>
+  `;
+  startStatusStream();
+  subscribeStatus(refreshTradingPanel);
+  refreshStatus();
 }

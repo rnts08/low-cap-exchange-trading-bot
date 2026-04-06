@@ -1,9 +1,5 @@
 import { formatDecimal, buildSparkline } from "./utils.js";
-
-const STATUS_API = "/api/status";
-const POLL_INTERVAL = 8000;
-const SPARKLINE_WIDTH = 160;
-const SPARKLINE_HEIGHT = 60;
+import { subscribeStatus, refreshStatus, startStatusStream } from "./status_stream.js";
 
 function flattenPairMetadata(pairs) {
   if (!pairs) {
@@ -76,7 +72,7 @@ async function handleDashboardTrainingToggle(paused) {
     if (!resp.ok || !data.success) {
       throw new Error(data.error ?? data.message ?? "training toggle failed");
     }
-    await refreshDashboard();
+    await refreshStatus();
   } catch (error) {
     console.error("Dashboard training toggle failed", error);
   }
@@ -105,19 +101,6 @@ function renderModeControl(target, status) {
   target.querySelector("#dashboard-training-toggle")?.addEventListener("click", () =>
     handleDashboardTrainingToggle(paused),
   );
-}
-
-async function fetchStatus() {
-  try {
-    const resp = await fetch(STATUS_API);
-    if (!resp.ok) {
-      throw new Error(`Status ${resp.status}`);
-    }
-    return resp.json();
-  } catch (error) {
-    console.warn("Dashboard status fetch failed", error);
-    return null;
-  }
 }
 
 function renderStatusGrid(target, status) {
@@ -608,10 +591,10 @@ function formatAuditDetail(detail) {
   return entries.length ? `<div class="audit-detail-row">${entries.join(" · ")}</div>` : "";
 }
 
-let refreshTimer;
-
-async function refreshDashboard() {
-  const status = await fetchStatus();
+function refreshDashboard(status) {
+  if (!status) {
+    return;
+  }
   const trainingProgressTarget = document.getElementById("training-progress");
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
@@ -688,6 +671,7 @@ export async function initializeDashboard() {
       <div id="audit-log" class="audit-log full-width-card"></div>
     </div>
   `;
-  await refreshDashboard();
-  refreshTimer = window.setInterval(refreshDashboard, POLL_INTERVAL);
+  startStatusStream();
+  subscribeStatus(refreshDashboard);
+  await refreshStatus();
 }

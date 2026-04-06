@@ -21,6 +21,7 @@
 - Built on vanilla HTML/CSS/JS.
 - `frontend/app.js` bootstraps the page, fetches backend endpoints, and wires widgets.
 - Modular scripts (`dashboard.js`, `trading_panel.js`, `settings_panel.js`) encapsulate rendering logic and state updates.
-- The dashboard now polls `http://localhost:8000/api/status` to surface balances, analytics, and recent audit actions from `backend/server.py`.
+- `frontend/status_stream.js` opens `/ws/prices?stream=1` via SSE and falls back to `/api/status` polling, then broadcasts normalized status updates to dashboard/trading/settings modules.
+- Dashboard/trading views consume streamed status events first and use `http://localhost:8000/api/status` as fallback to surface balances, analytics, and recent audit actions from `backend/server.py`.
 - The dashboard also surfaces background job data, available market counts, and average slippage progress so you can see how the analytics pipelines are behaving.
 - Settings now POST to `/api/settings`, store API credentials, and offer pair selection so the next training/execution run respects your current focus.
