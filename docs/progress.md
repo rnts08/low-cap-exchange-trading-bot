@@ -3,6 +3,7 @@
 
 ## Status
 - Application already captures training/execution lifecycle, exchange abstractions, and dashboards; the UI now surfaces mode control, sparklines, insight-friendly summaries, algorithm scorecards, and per-job pair metadata so the training pipeline is easier to monitor.
+- Recent trades now appear beside the balance snapshot while the audit log spans the full width beneath the analytics cards, keeping critical history visible without cluttering the grid.
 - Multi-exchange registration now delivers metadata descriptors to the settings panel, while the training manager records per-algorithm scores via `AlgorithmEvaluator` before publishing scores in the dashboard and logging higher-performing pairs.
 
 ## Decisions & Context
@@ -19,7 +20,7 @@
 - **DB safety**: tests should not mutate the production databases (`data/system.db`, `data/trading.db`).
 
 ## Tasks Remaining
-1. Finish documenting the expanded exchange onboarding + dashboard charts (update `docs/backend.md`/`docs/usage.md` and README sections).
+1. Finish documenting the expanded exchange onboarding + dashboard charts (update `docs/backend.md`/`docs/usage.md` and README sections) and note that KlingEx is now part of the registry.
 2. Grow the algorithm catalog in `docs/algorithm_plan.md` / `ALGORITHMS.md` so testing, scoring, and future execution knobs have clear specification.
 3. Continue iterating on exchange plugin coverage and training resilience (especially around rate limits and multi-exchange pair synchronization) so the system can collect data reliably in production.
 

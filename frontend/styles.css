@@ -282,6 +282,14 @@ section {
   gap: 1rem;
 }
 
+.panel-grid.full-width-row {
+  grid-template-columns: repeat(3, minmax(240px, 1fr));
+}
+
+.full-width-card {
+  grid-column: 1 / -1;
+}
+
 .stat-card {
   padding: 0.85rem;
   background: rgba(255, 255, 255, 0.03);

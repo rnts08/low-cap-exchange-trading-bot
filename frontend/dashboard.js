@@ -581,30 +581,34 @@ export async function initializeDashboard() {
   dashboard.innerHTML = `
     <div class="panel-grid">
       <div id="balance-summary"></div>
+      <div id="trade-history"></div>
+    </div>
+    <div class="panel-grid">
       <div id="mode-control"></div>
-    </div>
-    <div class="panel-grid">
       <div id="status-grid"></div>
+    </div>
+    <div class="panel-grid">
       <div id="performance-charts"></div>
-    </div>
-    <div class="panel-grid">
       <div id="exchange-summary"></div>
+    </div>
+    <div class="panel-grid">
       <div id="pnl-summary"></div>
-    </div>
-    <div class="panel-grid">
       <div id="portfolio-chart"></div>
+    </div>
+    <div class="panel-grid">
       <div id="training-progress"></div>
-    </div>
-    <div class="panel-grid">
       <div id="analytics-summary"></div>
-      <div id="algorithm-scores"></div>
     </div>
     <div class="panel-grid">
+      <div id="algorithm-scores"></div>
       <div id="job-status"></div>
+    </div>
+    <div class="panel-grid">
       <div id="algorithm-insights"></div>
     </div>
-    <div id="trade-history"></div>
-    <div id="audit-log" class="audit-log"></div>
+    <div class="panel-grid full-width-row">
+      <div id="audit-log" class="audit-log full-width-card"></div>
+    </div>
   `;
   await refreshDashboard();
   refreshTimer = window.setInterval(refreshDashboard, POLL_INTERVAL);

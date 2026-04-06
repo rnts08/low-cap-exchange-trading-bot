@@ -60,7 +60,11 @@ def exchange_exists(name: str | None) -> bool:
 
 
 def _ensure_builtin_exchanges() -> None:
-    for module in ("backend.exchanges.nestex", "backend.exchanges.cexius"):
+    for module in (
+        "backend.exchanges.nestex",
+        "backend.exchanges.cexius",
+        "backend.exchanges.klingex",
+    ):
         importlib.import_module(module)
 
 

@@ -5,8 +5,11 @@ def test_available_exchanges_provide_metadata():
     entries = available_exchanges()
     ids = {entry.id for entry in entries}
     assert "nestex" in ids
+    assert "klingex" in ids
     nestex_label = next(entry.label for entry in entries if entry.id == "nestex")
     assert nestex_label.lower() == "nestex"
+    klingex_label = next(entry.label for entry in entries if entry.id == "klingex")
+    assert klingex_label.lower() == "klingex"
 
 
 def test_normalize_exchange_name_handles_none():
