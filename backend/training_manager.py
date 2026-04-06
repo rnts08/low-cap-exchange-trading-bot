@@ -26,6 +26,9 @@ class TrainingManager:
         self._last_cycle: float = 0.0
         self._credentials: Dict[str, str] = {}
         self._insights: List[Dict[str, Any]] = []
+        self._insight_history: List[Dict[str, Any]] = []
+        self._pair_summary: Dict[str, Dict[str, Any]] = {}
+        self._exchange_summary: Dict[str, Dict[str, Any]] = {}
         self._algorithms: List[Algorithm] = get_algorithms()
         self._context_pairs: Dict[str, Tuple[str, ...]] = {}
         self._evaluator = AlgorithmEvaluator()
@@ -62,6 +65,9 @@ class TrainingManager:
             "pairs": self._context_pairs,
             "insights": self._insights,
             "algorithm_scores": self._evaluator.best_summary(),
+            "pair_summary": self._pair_summary,
+            "insight_history": list(self._insight_history),
+            "exchange_summary": self._exchange_summary,
         }
 
     def _run(self) -> None:
@@ -89,10 +95,13 @@ class TrainingManager:
                 time.sleep(1)
                 continue
             self._state = "running"
+            cycle_started = time.time()
+            self._exchange_summary = {}
             try:
                 self._context_pairs = {ctx.name: ctx.pairs for ctx in contexts}
                 for ctx in contexts:
                     trades = ctx.client.fetch_trades() or []
+                    self._record_exchange_summary(ctx.name, ctx.pairs, len(trades), cycle_started)
                     for pair in ctx.pairs:
                         try:
                             snapshot = collect_tick(ctx.client, pair)
@@ -132,5 +141,40 @@ class TrainingManager:
                 "result": {**result, "score": score},
                 "timestamp": time.time(),
             }
-            self._insights.append(insight)
-        self._insights = self._insights[-16:]
+            self._record_insight(insight)
+            self._update_pair_summary(exchange, pair, algorithm.name, score, insight["timestamp"], result)
+
+    def _record_exchange_summary(self, name: str, pairs: Tuple[str, ...], trade_count: int, timestamp: float) -> None:
+        self._exchange_summary[name] = {
+            "pairs_tracked": len(pairs or ()),
+            "last_cycle": timestamp,
+            "trades_collected": trade_count,
+        }
+
+    def _record_insight(self, insight: Dict[str, Any]) -> None:
+        self._insights.append(insight)
+        if len(self._insights) > 16:
+            self._insights = self._insights[-16:]
+        self._insight_history.append(insight)
+        if len(self._insight_history) > 64:
+            self._insight_history = self._insight_history[-64:]
+
+    def _update_pair_summary(
+        self,
+        exchange: str,
+        pair: str,
+        algorithm: str,
+        score: float,
+        timestamp: float,
+        result: Dict[str, Any],
+    ) -> None:
+        current = self._pair_summary.get(pair)
+        payload = {
+            "exchange": exchange,
+            "algorithm": algorithm,
+            "score": score,
+            "timestamp": timestamp,
+            "result": result,
+        }
+        if current is None or score >= current.get("score", 0):
+            self._pair_summary[pair] = payload

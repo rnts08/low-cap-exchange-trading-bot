@@ -28,6 +28,7 @@
 - `backend/data_collector.py` provides `collect_tick(client, pair)`; the training manager calls this for every enabled pair before passing snapshots into analytics helpers.
 - `backend/training.py` runs `simulate_ghost_trades()`, `compute_fee_slippage()`, and `compare_to_historical()` to infer how simulated trades align with live markets.
 - `backend.algorithms` lets you register pluggable models; `TrainingManager._apply_algorithms()` iterates through the registry and stores the latest insight history used by the dashboard.
+- `TrainingManager.status_snapshot()` also exposes `pair_summary`, `exchange_summary`, and `insight_history` so callers can visualize per-pair algorithm fit, multi-exchange coverage, and insight timelines without additional requests.
 - `backend/history.py` helps reconstruct correction graphs from stored snapshots for the dashboard’s analytics panels.
 
 ## Session & Mode Management

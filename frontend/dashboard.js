@@ -66,6 +66,12 @@ function summarizePairs(pairs) {
   return `${flat.length} tracked (${preview}${more})`;
 }
 
+function getExchangeLabel(status, exchangeId) {
+  const supported = normalizeSupportedExchanges(status?.settings?.supported_exchanges || []);
+  const descriptor = supported.find((entry) => entry.id === exchangeId);
+  return descriptor?.label || exchangeId;
+}
+
 function summarizeInsight(result) {
   if (!result) {
     return "<em>waiting for insight</em>";
@@ -248,6 +254,103 @@ function renderExchangeSummary(target, status) {
       <p>Enabled exchanges: ${exchanges.length ? exchanges.join(", ") : "none"}</p>
       <p>Markets tracked: ${availablePairs}</p>
       <p>Recent algorithm insights stored: ${insights.length}</p>
+    </article>
+  `;
+}
+
+function renderExchangeCoverage(target, status) {
+  if (!target) return;
+  const summary = status?.training?.exchange_summary || {};
+  const enabled = status?.settings?.enabled_exchanges || [];
+  const tracked = Object.keys(summary);
+  const exchanges = Array.from(new Set([...enabled, ...tracked]));
+  if (!exchanges.length) {
+    target.innerHTML = `
+      <article class="stat-card">
+        <h3>Exchange coverage</h3>
+        <p>No exchanges configured yet. Enable providers in settings to track more markets.</p>
+      </article>
+    `;
+    return;
+  }
+  const rows = exchanges
+    .map((exchange) => {
+      const data = summary[exchange] || {};
+      const pairCount = data.pairs_tracked || 0;
+      const trades = data.trades_collected || 0;
+      const width = Math.min(100, Math.max(8, pairCount * 8 + trades * 2));
+      return `
+        <div class="analytics-row">
+          <div class="analytics-label">
+            <span>${getExchangeLabel(status, exchange)}</span>
+            <strong>${pairCount} pairs · ${trades} trades</strong>
+          </div>
+          <div class="progress-track small">
+            <span class="progress-fill" style="width:${width}%"></span>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Exchange coverage</h3>
+      ${rows}
+      <p class="stat-note">${exchanges.length} exchanges monitored (${status?.available_pairs?.length ?? 0} markets available)</p>
+    </article>
+  `;
+}
+
+function renderPairInsights(target, status) {
+  if (!target) return;
+  const summary = status?.training?.pair_summary || {};
+  const summaryEntries = Object.entries(summary)
+    .sort(([, first], [, second]) => (second.score || 0) - (first.score || 0))
+    .slice(0, 6);
+  if (!summaryEntries.length) {
+    target.innerHTML = `
+      <article class="stat-card">
+        <h3>Pair insights</h3>
+        <p>Waiting for insights to arrive across your selected markets.</p>
+      </article>
+    `;
+    return;
+  }
+  const rows = summaryEntries
+    .map(
+      ([pair, info]) => `
+        <li>
+          <strong>${pair}</strong>
+          <span class="audit-detail-row">
+            ${getExchangeLabel(status, info.exchange)} · ${info.algorithm} · Score ${formatDecimal(info.score)}
+          </span>
+          ${summarizeInsight(info.result)}
+        </li>
+      `,
+    )
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Pair insights</h3>
+      <ul class="analytics-list">${rows}</ul>
+    </article>
+  `;
+}
+
+function renderInsightTimeline(target, status) {
+  if (!target) return;
+  const history = status?.training?.insight_history || [];
+  const values = history.map((entry) => Number(entry?.result?.score) || 0);
+  const sparkline = buildSparkline(values);
+  const latest = history[history.length - 1];
+  const detail = latest
+    ? `${latest.pair} · ${latest.algorithm} · ${formatDecimal(latest.result?.score)}`
+    : "No insights yet.";
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Insight timeline</h3>
+      ${sparkline || "<p>No insight data yet.</p>"}
+      <p class="stat-note">${detail}</p>
     </article>
   `;
 }
@@ -544,6 +647,8 @@ async function refreshDashboard() {
   const summaryTarget = document.getElementById("balance-summary");
   const statusTarget = document.getElementById("status-grid");
   const exchangeTarget = document.getElementById("exchange-summary");
+  const exchangeCoverageTarget = document.getElementById("exchange-coverage");
+  const pairInsightsTarget = document.getElementById("pair-insights");
   const chartTarget = document.getElementById("portfolio-chart");
   const modeTarget = document.getElementById("mode-control");
   const performanceTarget = document.getElementById("performance-charts");
@@ -555,9 +660,12 @@ async function refreshDashboard() {
   const insightsTarget = document.getElementById("algorithm-insights");
   const jobTarget = document.getElementById("job-status");
   const auditTarget = document.getElementById("audit-log");
+  const timelineTarget = document.getElementById("insight-timeline");
   renderBalanceSummary(summaryTarget, status);
   renderStatusGrid(statusTarget, status);
   renderExchangeSummary(exchangeTarget, status);
+  renderExchangeCoverage(exchangeCoverageTarget, status);
+  renderPairInsights(pairInsightsTarget, status);
   renderModeControl(modeTarget, status);
   renderPerformanceCharts(performanceTarget, status);
   renderPortfolioChart(chartTarget, status);
@@ -568,6 +676,7 @@ async function refreshDashboard() {
   renderTradeHistory(tradeTarget, status);
   renderJobStatus(jobTarget, status);
   renderAlgorithmInsights(insightsTarget, status);
+  renderInsightTimeline(timelineTarget, status);
   renderAuditLog(auditTarget, status);
   const statusEl = document.getElementById("api-status");
   if (statusEl) {
@@ -584,6 +693,10 @@ export async function initializeDashboard() {
       <div id="trade-history"></div>
     </div>
     <div class="panel-grid">
+      <div id="exchange-coverage"></div>
+      <div id="pair-insights"></div>
+    </div>
+    <div class="panel-grid">
       <div id="mode-control"></div>
       <div id="status-grid"></div>
     </div>
@@ -592,18 +705,19 @@ export async function initializeDashboard() {
       <div id="exchange-summary"></div>
     </div>
     <div class="panel-grid">
-      <div id="pnl-summary"></div>
       <div id="portfolio-chart"></div>
+      <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
+      <div id="pnl-summary"></div>
       <div id="training-progress"></div>
+    </div>
+    <div class="panel-grid">
       <div id="analytics-summary"></div>
-    </div>
-    <div class="panel-grid">
       <div id="algorithm-scores"></div>
-      <div id="job-status"></div>
     </div>
     <div class="panel-grid">
+      <div id="job-status"></div>
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">
