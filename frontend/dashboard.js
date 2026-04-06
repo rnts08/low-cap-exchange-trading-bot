@@ -400,6 +400,34 @@ function renderCycleTimeline(target) {
   `;
 }
 
+function renderGhostAlignment(target, status) {
+  if (!target) return;
+  const training = status?.training || {};
+  const alignment = training?.ghost_alignment || {};
+  const rows = (training?.ghost_trades || [])
+    .slice(-5)
+    .reverse()
+    .map(
+      (entry) => `
+        <li>
+          <strong>${entry.pair}</strong>
+          <span class="audit-detail-row">
+            ${entry.best_algorithm?.algorithm || "n/a"} · ${(entry.best_algorithm?.side || "hold").toUpperCase()} vs ${(entry.actual_trade?.side || "n/a").toUpperCase()}
+          </span>
+          <span class="audit-detail-row">Alignment: ${entry.alignment || "unknown"} · Slippage: ${formatDecimal(entry.ghost_slippage)}</span>
+        </li>
+      `,
+    )
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Ghost alignment</h3>
+      <p>Match: <strong>${alignment.matches || 0}</strong> · Mismatch: <strong>${alignment.mismatches || 0}</strong> · Unknown: <strong>${alignment.unknown || 0}</strong></p>
+      <ul class="analytics-list">${rows || "<li>No ghost/market comparisons yet.</li>"}</ul>
+    </article>
+  `;
+}
+
 function renderPairInsights(target, status) {
   if (!target) return;
   const summary = status?.training?.pair_summary || {};
@@ -726,6 +754,7 @@ function refreshDashboard(status) {
   const exchangeCoverageTarget = document.getElementById("exchange-coverage");
   const cycleHealthTarget = document.getElementById("cycle-health");
   const failureSummaryTarget = document.getElementById("failure-summary");
+  const ghostAlignmentTarget = document.getElementById("ghost-alignment");
   const pairTrendTarget = document.getElementById("pair-trends");
   const cycleTimelineTarget = document.getElementById("cycle-timeline");
   const pairInsightsTarget = document.getElementById("pair-insights");
@@ -744,6 +773,7 @@ function refreshDashboard(status) {
   renderAnalyticsSummary(analyticsTarget, status);
   renderCycleHealth(cycleHealthTarget, status);
   renderFailureSummary(failureSummaryTarget, status);
+  renderGhostAlignment(ghostAlignmentTarget, status);
   renderPairMetricTrends(pairTrendTarget, status);
   renderCycleTimeline(cycleTimelineTarget, status);
   renderExchangeCoverage(exchangeCoverageTarget, status);
@@ -776,17 +806,17 @@ export async function initializeDashboard() {
     <div class="panel-grid">
       <div id="cycle-health"></div>
       <div id="failure-summary"></div>
-      <div id="mode-control"></div>
+      <div id="ghost-alignment"></div>
     </div>
     <div class="panel-grid">
       <div id="pair-trends"></div>
       <div id="cycle-timeline"></div>
-      <div id="exchange-coverage"></div>
+      <div id="mode-control"></div>
     </div>
     <div class="panel-grid">
+      <div id="exchange-coverage"></div>
       <div id="pair-insights"></div>
       <div id="insight-timeline"></div>
-      <div id="training-progress"></div>
     </div>
     <div class="panel-grid">
       <div id="status-grid"></div>
@@ -799,8 +829,6 @@ export async function initializeDashboard() {
       <div id="job-status"></div>
     </div>
     <div class="panel-grid">
-      <div id="training-outcome"></div>
-      <div id="analytics-summary"></div>
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">

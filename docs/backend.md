@@ -31,6 +31,7 @@
 - `backend/training.py` runs `simulate_ghost_trades()`, `compute_fee_slippage()`, and `compare_to_historical()` to infer how simulated trades align with live markets.
 - `backend.algorithms` lets you register pluggable models; `TrainingManager._apply_algorithms()` iterates through the registry and stores the latest insight history used by the dashboard.
 - `TrainingManager.status_snapshot()` also exposes `pair_summary`, `exchange_summary`, and `insight_history` so callers can visualize per-pair algorithm fit, multi-exchange coverage, and insight timelines without additional requests.
+- Training snapshots now also include `ghost_trades` and `ghost_alignment`, linking ghost price capture with the latest matching real trade and the best algorithm-side suggestion for UI comparison cards.
 - `backend/history.py` helps reconstruct correction graphs from stored snapshots for the dashboard’s analytics panels.
 
 ## Session & Mode Management

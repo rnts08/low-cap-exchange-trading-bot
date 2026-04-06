@@ -89,16 +89,73 @@ function renderPerformanceCharts(target, status) {
   `;
 }
 
+function renderGhostTradeReview(target, status) {
+  if (!target) return;
+  const training = status?.training || {};
+  const rows = (training?.ghost_trades || [])
+    .slice(-12)
+    .reverse()
+    .map((entry) => {
+      const actual = entry.actual_trade || {};
+      const algo = entry.best_algorithm || {};
+      const actualSide = (actual.side || "n/a").toUpperCase();
+      const suggested = (algo.side || "hold").toUpperCase();
+      const alignment = entry.alignment || "unknown";
+      const cssClass = alignment === "match" ? "align-match" : alignment === "mismatch" ? "align-mismatch" : "align-unknown";
+      return `
+        <tr>
+          <td>${entry.exchange || "-"}</td>
+          <td>${entry.pair || "-"}</td>
+          <td>${actualSide}</td>
+          <td>${formatDecimal(actual.price)}</td>
+          <td>${formatDecimal(entry.ghost_predicted_price)}</td>
+          <td>${formatDecimal(entry.ghost_actual_price)}</td>
+          <td>${algo.algorithm || "n/a"} / ${suggested}</td>
+          <td><span class="${cssClass}">${alignment}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+  const alignment = training?.ghost_alignment || {};
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Ghost vs market trade review</h3>
+      <p class="stat-note">Match: ${alignment.matches || 0} · Mismatch: ${alignment.mismatches || 0} · Unknown: ${alignment.unknown || 0}</p>
+      <div class="trade-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Exchange</th>
+              <th>Pair</th>
+              <th>Real side</th>
+              <th>Real price</th>
+              <th>Ghost bid</th>
+              <th>Ghost ask</th>
+              <th>Best algo</th>
+              <th>Align</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="8">Waiting for training cycle comparisons.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  `;
+}
+
 function refreshTradingPanel(status) {
   const panel = document.getElementById("trading-panel");
   if (!panel || !status) return;
   const tradesSection = panel.querySelector("#trades-section");
   const performanceSection = panel.querySelector("#performance-section");
+  const ghostReviewSection = panel.querySelector("#ghost-review-section");
   if (tradesSection) {
     renderTradeTable(tradesSection, status?.recent_trades);
     drawSimulatedTrades(tradesSection, status?.training);
   }
   renderPerformanceCharts(performanceSection, status);
+  renderGhostTradeReview(ghostReviewSection, status);
 }
 
 export function initializeTradingPanel() {
@@ -108,6 +165,7 @@ export function initializeTradingPanel() {
     <div class="trading-column">
       <div id="trades-section"></div>
       <div id="performance-section"></div>
+      <div id="ghost-review-section"></div>
     </div>
   `;
   startStatusStream();

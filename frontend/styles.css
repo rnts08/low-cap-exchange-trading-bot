@@ -476,6 +476,21 @@ section {
   display: inline;
 }
 
+.align-match {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.align-mismatch {
+  color: #fb7185;
+  font-weight: 600;
+}
+
+.align-unknown {
+  color: #facc15;
+  font-weight: 600;
+}
+
 .settings-balances {
   margin-bottom: 0.75rem;
 }

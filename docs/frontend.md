@@ -10,6 +10,7 @@
 - Shows live trades executed during execution mode and simulated trades during training, with each row annotated by exchange, side, price, quantity, and timestamp.
 - Prices and quantities rendered with eight decimal places so the UI tracks tiny price moves across low-cap markets.
 - Displays a simulation overlay whenever training is active so you can compare ghost activity with the recent order feed.
+- Adds a ghost-vs-market review table that compares real trade sides/prices against best algorithm suggestions and marks alignment (`match`/`mismatch`/`unknown`) per training sample.
 
 ## Settings
 - Lets users manage API keys for each registered exchange, pair restrictions, and housekeeping (mode selection, retention, budget).
