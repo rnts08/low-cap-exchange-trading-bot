@@ -213,6 +213,86 @@ function renderExchangeCoverage(target, status) {
   `;
 }
 
+function renderCycleHealth(target, status) {
+  if (!target) return;
+  const summary = status?.training?.cycle_summary || {};
+  const totalPairs = Number(summary.total_pairs) || 0;
+  const processedPairs = Number(summary.processed_pairs) || 0;
+  const failedPairs = Number(summary.failed_pairs) || 0;
+  const successRate = totalPairs > 0 ? (processedPairs / totalPairs) * 100 : 0;
+  const exchanges = summary.exchanges || {};
+  const exchangeRows = Object.entries(exchanges)
+    .map(([exchange, details]) => {
+      const failed = Number(details?.failed) || 0;
+      const processed = Number(details?.processed) || 0;
+      const pairs = Number(details?.pairs) || 0;
+      const width = pairs > 0 ? Math.min(100, Math.max(8, (processed / pairs) * 100)) : 0;
+      return `
+        <li class="analytics-row">
+          <div class="analytics-label">
+            <span>${getExchangeLabel(status, exchange)}</span>
+            <strong>${processed}/${pairs}${failed ? ` · ${failed} failed` : ""}</strong>
+          </div>
+          <div class="progress-track small">
+            <span class="progress-fill" style="width:${width}%"></span>
+          </div>
+        </li>
+      `;
+    })
+    .join("");
+  const stamp = summary.timestamp ? new Date(summary.timestamp * 1000).toLocaleTimeString() : "not yet run";
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Cycle health</h3>
+      <p>Processed pairs: <strong>${processedPairs}/${totalPairs || 0}</strong></p>
+      <p>Failed pairs: <strong>${failedPairs}</strong></p>
+      <div class="progress-track">
+        <span class="progress-fill ${failedPairs ? "sell" : ""}" style="width:${Math.max(successRate, totalPairs ? 5 : 0)}%"></span>
+      </div>
+      <p class="stat-note">Success rate: ${successRate.toFixed(1)}% · Last cycle ${stamp}</p>
+      <ul class="analytics-list">${exchangeRows || "<li>No exchange cycle data yet.</li>"}</ul>
+    </article>
+  `;
+}
+
+function renderFailureSummary(target, status) {
+  if (!target) return;
+  const actions = status?.recent_actions || [];
+  const failures = actions
+    .filter((entry) => entry.action === "training_pair_error" || entry.action === "training_cycle_error")
+    .slice(0, 8);
+  if (!failures.length) {
+    target.innerHTML = `
+      <article class="stat-card">
+        <h3>Failure summary</h3>
+        <p>No recent training failures.</p>
+      </article>
+    `;
+    return;
+  }
+  const rows = failures
+    .map((entry) => {
+      const detail = entry.detail || {};
+      const exchange = detail.exchange ? getExchangeLabel(status, detail.exchange) : "global";
+      const pair = detail.pair || "-";
+      const reason = detail.error || "unknown";
+      return `
+        <li>
+          <strong>${entry.action}</strong>
+          <span class="audit-detail-row">${new Date(entry.timestamp).toLocaleTimeString()} · ${exchange} · ${pair}</span>
+          <span class="audit-detail-row">Reason: ${reason}</span>
+        </li>
+      `;
+    })
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Failure summary</h3>
+      <ul class="analytics-list">${rows}</ul>
+    </article>
+  `;
+}
+
 function renderPairInsights(target, status) {
   if (!target) return;
   const summary = status?.training?.pair_summary || {};
@@ -536,6 +616,8 @@ async function refreshDashboard() {
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
   const exchangeCoverageTarget = document.getElementById("exchange-coverage");
+  const cycleHealthTarget = document.getElementById("cycle-health");
+  const failureSummaryTarget = document.getElementById("failure-summary");
   const pairInsightsTarget = document.getElementById("pair-insights");
   const modeTarget = document.getElementById("mode-control");
   const statusTarget = document.getElementById("status-grid");
@@ -550,6 +632,8 @@ async function refreshDashboard() {
   renderTrainingProgress(trainingProgressTarget, status);
   renderTrainingOutcome(trainingOutcomeTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
+  renderCycleHealth(cycleHealthTarget, status);
+  renderFailureSummary(failureSummaryTarget, status);
   renderExchangeCoverage(exchangeCoverageTarget, status);
   renderPairInsights(pairInsightsTarget, status);
   renderModeControl(modeTarget, status);
@@ -578,22 +662,26 @@ export async function initializeDashboard() {
       <div id="analytics-summary"></div>
     </div>
     <div class="panel-grid">
+      <div id="cycle-health"></div>
+      <div id="failure-summary"></div>
+      <div id="mode-control"></div>
+    </div>
+    <div class="panel-grid">
       <div id="exchange-coverage"></div>
       <div id="pair-insights"></div>
-      <div id="mode-control"></div>
+      <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
       <div id="status-grid"></div>
       <div id="exchange-summary"></div>
-      <div id="insight-timeline"></div>
+      <div id="algorithm-scores"></div>
     </div>
     <div class="panel-grid">
       <div id="pnl-summary"></div>
       <div id="portfolio-chart"></div>
-      <div id="algorithm-scores"></div>
+      <div id="job-status"></div>
     </div>
     <div class="panel-grid">
-      <div id="job-status"></div>
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">
