@@ -42,6 +42,7 @@
 - Settings now include dedicated controls for pair budget/drawdown limits, data retention, training/execution intervals, and circuit-breaker thresholds so risk controls can be adjusted from the UI without editing files.
 - Execution mode now has a live-order safety toggle; when disabled the backend still runs planning/risk checks but skips actual exchange order placement.
 - A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
+- `/ws/prices?stream=1` now serves Server-Sent Events (SSE) with status snapshots so UI panels can consume live updates; plain `/ws/prices` still returns JSON metadata for compatibility.
 - The dashboard now presents training cards, analytics bars, and P&L summaries so you can compare ghost trades with live fills, and the settings panel exposes exchange toggles plus a training/execution mode switch that flips the backend state.
 - Exchange coverage and pair insight cards now highlight which exchanges are active, the algorithms leading each pair, and provide an insight timeline sparkline so you can visually compare how every market is contributing to the training loop.
 - Training snapshots now surface `pair_summary`, `exchange_summary`, and an insight timeline via `/api/status`, letting you surface per-pair algorithm fit, exchange coverage, and longevity data in the UI without extra endpoints.

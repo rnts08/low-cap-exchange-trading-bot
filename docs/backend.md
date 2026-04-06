@@ -49,7 +49,7 @@
 ## Auditability
 
 - `backend/audit.py` records every user action, configuration change, and warnings/errors so you can replay decisions via the `audit_log` table. The dashboard fetches recent actions and displays them in the log panel.
-- `backend/server.py` is the gateway: it calls `run_migrations()`, persists settings, starts `TrainingManager`, and serves `/api/status`, `/api/tickers`, `/ws/prices`, `/api/settings`, and `/api/training`.
+- `backend/server.py` is the gateway: it calls `run_migrations()`, persists settings, starts `TrainingManager`, and serves `/api/status`, `/api/tickers`, `/ws/prices` (SSE via `?stream=1`), `/api/settings`, and `/api/training`.
 - `backend.service.py` wraps the long-running loops for training and execution; `scripts/run_training.sh`/`run_execution.sh` proxy to it for easy container orchestration.
 
 ## Quick usage notes

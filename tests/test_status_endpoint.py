@@ -90,6 +90,67 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
         thread.join()
 
 
+def test_ws_prices_returns_sse_payload_when_requested(monkeypatch):
+    config = AppConfig()
+    config.mode = "training"
+    config.enabled_exchanges = ("nestex",)
+    config.exchange_credentials = {"nestex": {"api_key": "key", "api_secret": "secret"}}
+    monkeypatch.setattr("backend.server.load_settings", lambda: config)
+    monkeypatch.setattr("backend.server.persist_settings", lambda _: None)
+    monkeypatch.setattr("backend.server.run_migrations", lambda: None)
+    monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
+    monkeypatch.setattr("backend.server.TRAINING_MANAGER", DummyTraining())
+    monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01})
+    monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
+    monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
+    monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
+    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        request = Request(
+            f"http://127.0.0.1:{port}/ws/prices?stream=1",
+            headers={"Accept": "text/event-stream"},
+        )
+        response = urlopen(request, timeout=5)
+        lines = [response.readline().decode() for _ in range(4)]
+        chunk = "".join(lines)
+        response.close()
+        assert "event: status" in chunk
+        assert '"mode": "training"' in chunk
+    finally:
+        server.shutdown()
+        thread.join()
+
+
+def test_ws_prices_returns_json_without_stream_param(monkeypatch):
+    config = AppConfig()
+    monkeypatch.setattr("backend.server.load_settings", lambda: config)
+    monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
+    monkeypatch.setattr("backend.server.TRAINING_MANAGER", DummyTraining())
+    monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {})
+    monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
+    monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
+    monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
+    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        response = urlopen(f"http://127.0.0.1:{port}/ws/prices")
+        payload = json.load(response)
+        assert payload["success"] is True
+        assert payload["streaming"] is False
+    finally:
+        server.shutdown()
+        thread.join()
+
+
 def test_build_enabled_pair_map_normalizes_pairs():
     raw_pairs = ["Nestex:btc/usdt", "nestex:ETH_USDT", "KlingEx:SOL-USDT", "unknown:FOO"]
     result = _build_enabled_pair_map(raw_pairs, ["nestex", "klingex"], {"nestex", "klingex"})

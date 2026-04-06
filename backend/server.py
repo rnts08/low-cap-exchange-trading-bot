@@ -6,9 +6,10 @@ import mimetypes
 import threading
 import time
 from dataclasses import asdict
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
+from urllib.parse import parse_qs, urlparse
 
 from backend.api_client import available_exchanges, normalize_exchange_name
 from backend.exchanges import cexius, nestex  # noqa: F401 to register exchange clients
@@ -41,6 +42,10 @@ def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
     handler.wfile.write(json.dumps(data).encode())
+
+
+def _is_truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _build_analytics_summary() -> Dict[str, Any]:
@@ -251,11 +256,7 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             self.handle_training_status()
             return
         if self.path.startswith("/ws/prices"):
-            _json_response(
-                self,
-                {"success": False, "message": "WebSocket stream unavailable. Pull /api/status instead."},
-                status=200,
-            )
+            self.handle_price_stream()
             return
         if self.path == "/api/tickers":
             self.handle_tickers()
@@ -304,6 +305,38 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             _json_response(self, {"success": False, "message": "No exchange credentials configured"}, status=400)
             return
         _json_response(self, {"success": True, "available_pairs": pairs})
+
+    def handle_price_stream(self) -> None:
+        parsed = urlparse(self.path)
+        params = parse_qs(parsed.query)
+        accept_header = self.headers.get("Accept", "")
+        wants_stream = _is_truthy((params.get("stream") or [""])[0]) or "text/event-stream" in accept_header
+        if not wants_stream:
+            _json_response(
+                self,
+                {
+                    "success": True,
+                    "streaming": False,
+                    "message": "SSE available via /ws/prices?stream=1",
+                },
+            )
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        started = time.time()
+        while time.time() - started < 60:
+            try:
+                payload = _response_payload()
+                frame = f"event: status\ndata: {json.dumps(payload)}\n\n"
+                self.wfile.write(frame.encode())
+                self.wfile.flush()
+                time.sleep(2.5)
+            except (BrokenPipeError, ConnectionResetError):
+                break
 
     def handle_settings_post(self) -> None:
         length = int(self.headers.get("Content-Length", 0))
@@ -423,7 +456,7 @@ def run_server(port: int = 8000) -> None:
     run_migrations()
     persist_settings(load_settings())
     TRAINING_MANAGER.start()
-    server = HTTPServer(("0.0.0.0", port), TradingStatusHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", port), TradingStatusHandler)
     log_action("start_server", {"port": port})
     try:
         server.serve_forever()
