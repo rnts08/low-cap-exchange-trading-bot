@@ -40,6 +40,7 @@
 - A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
 - The dashboard now presents training cards, analytics bars, and P&L summaries so you can compare ghost trades with live fills, and the settings panel exposes exchange toggles plus a training/execution mode switch that flips the backend state.
 - Exchange coverage and pair insight cards now highlight which exchanges are active, the algorithms leading each pair, and provide an insight timeline sparkline so you can visually compare how every market is contributing to the training loop.
+- Training snapshots now surface `pair_summary`, `exchange_summary`, and an insight timeline via `/api/status`, letting you surface per-pair algorithm fit, exchange coverage, and longevity data in the UI without extra endpoints.
 - The onboarding experience now lists every registered exchange (Nestex, Cexius, etc.) with normalized dropdowns so you can save credentials for each provider, and training keeps collecting data from any exchange that has valid keys while ignoring disabled ones.
 - Algorithm insights now include a scoreboard card with the strongest signal per pair plus job/training status cards split into a dedicated row so you can see which strategy is leading in every training session.
 - The dashboard now also includes a dedicated mode-control card (with a training pause/resume button), sparkline charts for mid-price and slippage trends, and job summaries that truncate large pair lists so the UI highlights the status of every configured exchange without overflowing the layout.
@@ -52,6 +53,7 @@
 - `python3 -m pytest` runs both unit tests for the exchange abstraction and the lightweight status/e2e integration that spins up the HTTP handler with stubbed connections.
 - Tests are designed to avoid persisting data to `data/system.db` or `data/trading.db`; stubbed connections and in-memory data ensure your databases are untouched while verifying balances, pair normalization, and the `/api/status` contract.
 - `tests/test_algorithms.py` ensures every pluggable strategy described in `docs/algorithm_plan.md` emits measurable insights using mock snapshots/trades so you can experiment with new heuristics without touching real exchanges.
+- `tests/test_training_manager.py` validates that the training snapshot includes pair/exchange summaries and highlights the best algorithm per pair for the frontend to render insight cards.
 
 ### Workflow checklist
 
