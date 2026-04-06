@@ -3,6 +3,8 @@
 import ast
 import json
 import mimetypes
+import threading
+import time
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -22,6 +24,15 @@ from backend.pair_utils import normalize_pair
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 TRAINING_MANAGER = TrainingManager()
+_EXCHANGE_CACHE: Dict[str, Any] = {
+    "timestamp": 0.0,
+    "balances": {},
+    "available_pairs": [],
+    "recent_trades": [],
+}
+_EXCHANGE_CACHE_TTL_SECONDS = 12.0
+_EXCHANGE_CACHE_LOCK = threading.Lock()
+_EXCHANGE_CACHE_REFRESHING = False
 
 
 def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status: int = 200) -> None:
@@ -130,22 +141,10 @@ def _response_payload() -> Dict[str, Any]:
     last_session = sys_cursor.fetchone()
     sys_conn.close()
     config = load_settings()
-    manager = ExchangeManager(config)
-    try:
-        balance_summary = manager.balance_summary()
-    except Exception as exc:  # pragma: no cover
-        log_action("exchange_balance_summary_failure", {"error": str(exc)})
-        balance_summary = {}
-    try:
-        available_pairs = manager.available_pairs()
-    except Exception as exc:  # pragma: no cover
-        log_action("exchange_available_pairs_failure", {"error": str(exc)})
-        available_pairs = []
-    try:
-        recent_trades = manager.recent_trades(limit_per_exchange=12)
-    except Exception as exc:  # pragma: no cover
-        log_action("exchange_recent_trades_failure", {"error": str(exc)})
-        recent_trades = []
+    exchange_snapshot = _exchange_snapshot(config)
+    balance_summary = exchange_snapshot["balances"]
+    available_pairs = exchange_snapshot["available_pairs"]
+    recent_trades = exchange_snapshot["recent_trades"]
     payload = {
         "mode": config.mode,
         "balances": balance_summary,
@@ -170,11 +169,72 @@ def _response_payload() -> Dict[str, Any]:
             "execution_interval": config.execution_interval,
             "circuit_breaker_seconds": config.circuit_breaker_seconds,
             "stale_data_seconds": config.stale_data_seconds,
+            "live_trading_enabled": config.live_trading_enabled,
         },
         "recent_sessions": list(track_mode_history())[:5],
         "training": TRAINING_MANAGER.status_snapshot(),
     }
     return payload
+
+
+def _exchange_snapshot(config) -> Dict[str, Any]:
+    _schedule_exchange_cache_refresh(config)
+    with _EXCHANGE_CACHE_LOCK:
+        return {
+            "balances": dict(_EXCHANGE_CACHE.get("balances", {})),
+            "available_pairs": list(_EXCHANGE_CACHE.get("available_pairs", [])),
+            "recent_trades": list(_EXCHANGE_CACHE.get("recent_trades", [])),
+        }
+
+
+def _schedule_exchange_cache_refresh(config) -> None:
+    global _EXCHANGE_CACHE_REFRESHING
+    now = time.time()
+    with _EXCHANGE_CACHE_LOCK:
+        if _EXCHANGE_CACHE_REFRESHING:
+            return
+        if now - float(_EXCHANGE_CACHE.get("timestamp", 0.0)) <= _EXCHANGE_CACHE_TTL_SECONDS:
+            return
+        _EXCHANGE_CACHE_REFRESHING = True
+    worker = threading.Thread(target=_refresh_exchange_cache, args=(config,), daemon=True)
+    worker.start()
+
+
+def _refresh_exchange_cache(config) -> None:
+    global _EXCHANGE_CACHE_REFRESHING
+    try:
+        manager = ExchangeManager(config)
+        with _EXCHANGE_CACHE_LOCK:
+            cached_balances = _EXCHANGE_CACHE.get("balances", {})
+            cached_pairs = _EXCHANGE_CACHE.get("available_pairs", [])
+            cached_trades = _EXCHANGE_CACHE.get("recent_trades", [])
+        try:
+            balances = manager.balance_summary()
+        except Exception as exc:  # pragma: no cover
+            log_action("exchange_balance_summary_failure", {"error": str(exc)})
+            balances = cached_balances
+        try:
+            available_pairs = manager.available_pairs()
+        except Exception as exc:  # pragma: no cover
+            log_action("exchange_available_pairs_failure", {"error": str(exc)})
+            available_pairs = cached_pairs
+        try:
+            recent_trades = manager.recent_trades(limit_per_exchange=12)
+        except Exception as exc:  # pragma: no cover
+            log_action("exchange_recent_trades_failure", {"error": str(exc)})
+            recent_trades = cached_trades
+        with _EXCHANGE_CACHE_LOCK:
+            _EXCHANGE_CACHE.update(
+                {
+                    "timestamp": time.time(),
+                    "balances": balances,
+                    "available_pairs": available_pairs,
+                    "recent_trades": recent_trades,
+                }
+            )
+    finally:
+        with _EXCHANGE_CACHE_LOCK:
+            _EXCHANGE_CACHE_REFRESHING = False
 
 
 def _guess_content_type(path: str) -> str:
@@ -291,6 +351,9 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         if "mode" in payload and payload["mode"] in ("training", "execution"):
             config.mode = payload["mode"]
             updated["mode"] = config.mode
+        if "live_trading_enabled" in payload and isinstance(payload["live_trading_enabled"], bool):
+            config.live_trading_enabled = payload["live_trading_enabled"]
+            updated["live_trading_enabled"] = config.live_trading_enabled
         numeric_float_fields = {
             "budget_per_pair": (0.0, None),
             "max_drawdown": (0.0, None),
@@ -327,6 +390,8 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             setattr(config, key, parsed)
             updated[key] = parsed
         persist_settings(config)
+        with _EXCHANGE_CACHE_LOCK:
+            _EXCHANGE_CACHE["timestamp"] = 0.0
         log_action("settings_update", {"updated": updated})
         manager = ExchangeManager(config)
         try:

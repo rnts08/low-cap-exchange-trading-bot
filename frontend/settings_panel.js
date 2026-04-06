@@ -164,6 +164,7 @@ function renderSettingsForm(target, status, message = "") {
   const executionInterval = Number(settings.execution_interval ?? 0.5);
   const circuitBreakerSeconds = Number(settings.circuit_breaker_seconds ?? 60);
   const staleDataSeconds = Number(settings.stale_data_seconds ?? 30);
+  const liveTradingEnabled = Boolean(settings.live_trading_enabled);
   target.innerHTML = `
     <h2>Settings</h2>
     <div id="settings-balances" class="settings-balances"></div>
@@ -224,7 +225,11 @@ function renderSettingsForm(target, status, message = "") {
           <label>Stale data threshold (sec)
             <input type="number" min="1" step="1" name="staleDataSeconds" value="${staleDataSeconds}" />
           </label>
+          <label class="checkbox-label">Live order placement
+            <input type="checkbox" name="liveTradingEnabled" ${liveTradingEnabled ? "checked" : ""} />
+          </label>
         </div>
+        <p class="mode-help">Keep live order placement disabled while testing. Execution mode can still validate risk and planning logic without sending orders.</p>
       </div>
       <div class="form-actions">
         <button type="button" id="save-limits">Save limits & breakers</button>
@@ -358,6 +363,7 @@ async function saveLimits(panel) {
     execution_interval: Number(form.executionInterval.value),
     circuit_breaker_seconds: Number(form.circuitBreakerSeconds.value),
     stale_data_seconds: Number(form.staleDataSeconds.value),
+    live_trading_enabled: Boolean(form.liveTradingEnabled.checked),
   };
   try {
     const resp = await fetch(SETTINGS_API, {

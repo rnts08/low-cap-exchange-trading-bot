@@ -86,8 +86,12 @@ def _normalize_trade(entry: Dict[str, Any], exchange: str) -> Dict[str, Any] | N
 class ExchangeManager:
     def __init__(self, config: AppConfig):
         self.config = config
+        self._contexts_cache: Tuple[ExchangeContext, ...] | None = None
 
     def contexts(self) -> Iterable[ExchangeContext]:
+        if self._contexts_cache is not None:
+            return tuple(self._contexts_cache)
+        resolved: List[ExchangeContext] = []
         for name in self.config.enabled_exchanges:
             raw_creds = self.config.exchange_credentials.get(name) or {}
             if not raw_creds or not any(value for value in raw_creds.values()):
@@ -95,10 +99,13 @@ class ExchangeManager:
             creds = dict(raw_creds)
             try:
                 client = get_exchange_client(name, creds)
-            except ValueError:
+            except Exception as exc:  # pragma: no cover
+                log_action("exchange_client_init_failure", {"exchange": name, "error": str(exc)})
                 continue
             pairs = self._resolve_pairs(name, client)
-            yield ExchangeContext(name=name, client=client, pairs=pairs)
+            resolved.append(ExchangeContext(name=name, client=client, pairs=pairs))
+        self._contexts_cache = tuple(resolved)
+        return tuple(self._contexts_cache)
 
     def _resolve_pairs(self, exchange: str, client: ExchangeClient) -> Tuple[str, ...]:
         has_explicit_selection = exchange in self.config.enabled_pairs

@@ -7,6 +7,7 @@ import requests
 
 from backend.api_client import register_exchange
 from backend.exchanges.base import ExchangeClient
+from backend.orderbook import normalize_orderbook
 from backend.pair_utils import normalize_pair
 
 
@@ -43,7 +44,7 @@ class CexiusClient(ExchangeClient):
         payload = self._public_get(f"/markets/{market}/orderbook")
         payload.setdefault("pair", pair)
         payload.setdefault("timestamp", time.time())
-        return payload
+        return normalize_orderbook(payload, pair=pair)
 
     def fetch_balances(self) -> Dict[str, float]:
         resp = self._public_get("/balances")

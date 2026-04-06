@@ -26,6 +26,7 @@ class AppConfig:
     execution_interval: float = 0.5
     circuit_breaker_seconds: int = 60
     stale_data_seconds: int = 30
+    live_trading_enabled: bool = False
 
 
 def load_settings() -> AppConfig:

@@ -130,6 +130,7 @@ def test_settings_post_updates_limits_and_circuit_breakers(monkeypatch):
             "execution_interval": 1.2,
             "circuit_breaker_seconds": 90,
             "stale_data_seconds": 55,
+            "live_trading_enabled": True,
         }
         port = server.server_address[1]
         request = Request(
@@ -148,6 +149,7 @@ def test_settings_post_updates_limits_and_circuit_breakers(monkeypatch):
         assert config.execution_interval == pytest.approx(1.2)
         assert config.circuit_breaker_seconds == 90
         assert config.stale_data_seconds == 55
+        assert config.live_trading_enabled is True
     finally:
         server.shutdown()
         thread.join()

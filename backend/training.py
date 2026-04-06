@@ -5,22 +5,25 @@ from typing import Dict, Iterable, Any
 
 from backend.audit import log_action
 from backend.db_trading import get_trading_connection
+from backend.orderbook import normalize_orderbook, best_prices
 
 
 def simulate_ghost_trades(snapshot: Dict[str, Any]) -> Dict[str, Any]:
     """Create mock execution results for training comparison."""
-    predicted = float(snapshot["bids"][0]["price"])
-    actual = float(snapshot["asks"][0]["price"])
-    record_training_metric(snapshot["pair"], "ghost_slippage", actual - predicted)
+    normalized = normalize_orderbook(snapshot, pair=snapshot.get("pair"))
+    predicted, actual = best_prices(normalized)
+    if predicted is None or actual is None:
+        raise ValueError("orderbook missing best bid/ask")
+    record_training_metric(normalized["pair"], "ghost_slippage", actual - predicted)
     log_action(
         "simulate_ghost_trades",
         {"pair": snapshot["pair"], "predicted": predicted, "actual": actual},
     )
     return {
-        "pair": snapshot["pair"],
+        "pair": normalized["pair"],
         "predicted_price": predicted,
         "actual_price": actual,
-        "timestamp": snapshot["timestamp"],
+        "timestamp": normalized["timestamp"],
     }
 
 
@@ -50,9 +53,10 @@ def compare_to_historical(pair: str, threshold: float) -> Iterable[Dict[str, Any
     rows = cursor.fetchall()
     conn.close()
     for row in rows:
-        data = ast.literal_eval(row["data"])
-        bid = float(data["bids"][0]["price"])
-        ask = float(data["asks"][0]["price"])
+        data = normalize_orderbook(ast.literal_eval(row["data"]))
+        bid, ask = best_prices(data)
+        if bid is None or ask is None:
+            continue
         if abs(bid - ask) > threshold:
             yield data
 

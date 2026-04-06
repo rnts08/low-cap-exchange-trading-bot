@@ -8,6 +8,7 @@ import requests
 
 from backend.api_client import register_exchange
 from backend.exchanges.base import ExchangeClient
+from backend.orderbook import normalize_orderbook
 from backend.pair_utils import normalize_pair
 
 
@@ -50,7 +51,7 @@ class NestexClient(ExchangeClient):
         payload = resp.json()
         payload.setdefault("pair", pair)
         payload.setdefault("timestamp", time.time())
-        return payload
+        return normalize_orderbook(payload, pair=pair)
 
     def validate_credentials(self) -> bool:
         """Check that the stored API key/secret pair is valid."""

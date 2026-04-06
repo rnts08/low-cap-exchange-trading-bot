@@ -4,6 +4,7 @@ import ast
 from typing import Iterable, Dict, Any
 
 from backend.db_trading import get_trading_connection
+from backend.orderbook import normalize_orderbook, best_prices
 
 
 def get_recent_snapshots(pair: str, limit: int = 50) -> Iterable[Dict[str, Any]]:
@@ -23,9 +24,11 @@ def get_recent_snapshots(pair: str, limit: int = 50) -> Iterable[Dict[str, Any]]
 def build_correction_graph(pair: str) -> Dict[str, Any]:
     """Produce correction metrics (placeholder)."""
     snapshots = list(get_recent_snapshots(pair))
-    mids = [
-        (float(s["bids"][0]["price"]) + float(s["asks"][0]["price"])) / 2
-        for s in snapshots
-        if s.get("bids") and s.get("asks")
-    ]
+    mids = []
+    for snapshot in snapshots:
+        normalized = normalize_orderbook(snapshot, pair=pair)
+        bid, ask = best_prices(normalized)
+        if bid is None or ask is None:
+            continue
+        mids.append((bid + ask) / 2)
     return {"median_mid": sum(mids) / max(len(mids), 1), "points": mids}

@@ -4,7 +4,7 @@
 
 - `backend/config.py` loads and persists `AppConfig` from `system.db`, including mode (`training`/`execution`), enabled exchanges/pairs, API keys, and risk limits.
 - `persist_settings()` writes each field back to SQLite via `backend.db_system`, while `load_settings()` casts JSON and tuple fields back into the dataclass.
-- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the handler now persists credentials, enabled exchanges/pairs, mode, budget/retention intervals, and circuit-breaker timing (`circuit_breaker_seconds`, `stale_data_seconds`) from one normalized payload.
+- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the handler now persists credentials, enabled exchanges/pairs, mode, budget/retention intervals, circuit-breaker timing (`circuit_breaker_seconds`, `stale_data_seconds`), and the live-order safety switch (`live_trading_enabled`) from one normalized payload.
 
 ## Exchange Integration
 
@@ -27,6 +27,7 @@
 ## Training & Analytics
 
 - `backend/data_collector.py` provides `collect_tick(client, pair)`; the training manager calls this for every enabled pair before passing snapshots into analytics helpers.
+- `backend/orderbook.py` normalizes every vendor orderbook shape (price maps, arrays, dict levels) before snapshots hit analytics/risk/execution logic, so algorithms and dashboards stay exchange-agnostic.
 - `backend/training.py` runs `simulate_ghost_trades()`, `compute_fee_slippage()`, and `compare_to_historical()` to infer how simulated trades align with live markets.
 - `backend.algorithms` lets you register pluggable models; `TrainingManager._apply_algorithms()` iterates through the registry and stores the latest insight history used by the dashboard.
 - `TrainingManager.status_snapshot()` also exposes `pair_summary`, `exchange_summary`, and `insight_history` so callers can visualize per-pair algorithm fit, multi-exchange coverage, and insight timelines without additional requests.
@@ -42,6 +43,7 @@
 
 - `backend/execution.py` plans trades from normalized orderbooks, applies risk checks, and activates per-pair circuit breakers with configurable duration.
 - `backend/risk.py` and `backend.circuit_breakers.py` enforce stale-data and budget checks. `evaluate_risk()` returns a boolean so `execution.wake_execution_loop()` can skip blocked pairs.
+- Live order placement is gated by `live_trading_enabled`; when disabled, execution still runs planning/risk checks but logs `execute_trade_skipped` instead of sending orders.
 - Training mode can stay active while execution is paused: `TrainingManager._run()` checks `config.mode` and only runs when `training` is selected, so toggling execution doesn’t halt analytics.
 
 ## Auditability

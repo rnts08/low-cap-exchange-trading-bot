@@ -10,6 +10,7 @@ from backend.audit import log_action
 from backend.config import load_settings
 from backend.data_collector import collect_tick
 from backend.exchange_manager import ExchangeManager
+from backend.retention import purge_old_snapshots
 from backend.session_manager import create_session_context, snapshot_session_state
 from backend.training import compare_to_historical, compute_fee_slippage, simulate_ghost_trades
 
@@ -31,6 +32,8 @@ class TrainingManager:
         self._exchange_summary: Dict[str, Dict[str, Any]] = {}
         self._algorithms: List[Algorithm] = get_algorithms()
         self._context_pairs: Dict[str, Tuple[str, ...]] = {}
+        self._last_cycle_summary: Dict[str, Any] = {}
+        self._last_retention_run: float = 0.0
         self._evaluator = AlgorithmEvaluator()
 
     def start(self) -> None:
@@ -68,6 +71,7 @@ class TrainingManager:
             "pair_summary": self._pair_summary,
             "insight_history": list(self._insight_history),
             "exchange_summary": self._exchange_summary,
+            "cycle_summary": self._last_cycle_summary,
         }
 
     def _run(self) -> None:
@@ -88,6 +92,7 @@ class TrainingManager:
                 continue
             if config.mode != "training":
                 self._state = "idle"
+                self._session_id = None
                 time.sleep(1)
                 continue
             if self._pause_event.is_set():
@@ -98,32 +103,78 @@ class TrainingManager:
             cycle_started = time.time()
             self._exchange_summary = {}
             try:
+                self._ensure_session(contexts)
                 self._context_pairs = {ctx.name: ctx.pairs for ctx in contexts}
+                total_pairs = 0
+                processed_pairs = 0
+                failed_pairs = 0
+                per_exchange: Dict[str, Dict[str, int]] = {}
                 for ctx in contexts:
                     trades = ctx.client.fetch_trades() or []
                     self._record_exchange_summary(ctx.name, ctx.pairs, len(trades), cycle_started)
+                    bucket = per_exchange.setdefault(ctx.name, {"pairs": 0, "processed": 0, "failed": 0})
                     for pair in ctx.pairs:
+                        total_pairs += 1
+                        bucket["pairs"] += 1
                         try:
                             snapshot = collect_tick(ctx.client, pair)
                             ghost = simulate_ghost_trades(snapshot)
                             compute_fee_slippage([ghost])
                             list(compare_to_historical(pair, threshold=0.02))
                             self._apply_algorithms(ctx.name, pair, snapshot, trades)
+                            processed_pairs += 1
+                            bucket["processed"] += 1
                         except Exception as exc:
                             self._last_error = str(exc)
+                            failed_pairs += 1
+                            bucket["failed"] += 1
                             log_action(
                                 "training_pair_error",
                                 {"exchange": ctx.name, "pair": pair, "error": self._last_error},
                             )
                             continue
+                if failed_pairs == 0:
+                    self._last_error = ""
+                self._last_cycle_summary = {
+                    "total_pairs": total_pairs,
+                    "processed_pairs": processed_pairs,
+                    "failed_pairs": failed_pairs,
+                    "exchanges": per_exchange,
+                    "timestamp": cycle_started,
+                }
+                log_action("training_cycle_summary", self._last_cycle_summary)
                 self._last_cycle = time.time()
                 if self._session_id:
-                    snapshot_session_state(self._session_id, {"last_cycle": self._last_cycle})
+                    snapshot_session_state(
+                        self._session_id,
+                        {"last_cycle": self._last_cycle, "cycle_summary": self._last_cycle_summary},
+                    )
+                self._run_retention(config.retention_days, cycle_started)
                 time.sleep(config.training_interval)
             except Exception as exc:
                 self._last_error = str(exc)
                 log_action("training_cycle_error", {"error": self._last_error})
                 time.sleep(5)
+
+    def _ensure_session(self, contexts: List[Any]) -> None:
+        if self._session_id:
+            return
+        metadata = {
+            "status": "running",
+            "pairs": {ctx.name: list(ctx.pairs) for ctx in contexts},
+            "algorithms": [algorithm.name for algorithm in self._algorithms],
+        }
+        self._session_id = create_session_context("training", metadata)
+        log_action("training_session_started", metadata)
+
+    def _run_retention(self, retention_days: int, cycle_started: float) -> None:
+        if retention_days <= 0:
+            return
+        # Avoid aggressive delete loops while still enforcing retention regularly.
+        if self._last_retention_run and (cycle_started - self._last_retention_run) < 300:
+            return
+        purge_old_snapshots(retention_days)
+        self._last_retention_run = cycle_started
 
     def _apply_algorithms(
         self, exchange: str, pair: str, snapshot: Dict[str, Any], trades: Iterable[Dict[str, Any]]

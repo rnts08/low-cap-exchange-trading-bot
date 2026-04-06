@@ -89,8 +89,10 @@ def run_execution_session(duration_seconds: int = 60) -> None:
                     ctx.client,
                     ctx.pairs,
                     config.budget_per_pair,
+                    max_drawdown=config.max_drawdown,
                     stale_data_seconds=config.stale_data_seconds,
                     circuit_breaker_seconds=config.circuit_breaker_seconds,
+                    allow_live_orders=config.live_trading_enabled,
                 )
             time.sleep(config.execution_interval)
     finally:

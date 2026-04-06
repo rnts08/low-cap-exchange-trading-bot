@@ -9,6 +9,7 @@ import requests
 from backend.api_client import register_exchange
 from backend.audit import log_action
 from backend.exchanges.base import ExchangeClient
+from backend.orderbook import normalize_orderbook
 from backend.pair_utils import normalize_pair
 
 
@@ -102,12 +103,13 @@ class KlingexClient(ExchangeClient):
             {"price": float(entry[0]), "quantity": float(entry[1])}
             for entry in data.get("asks", [])
         ]
-        return {
+        snapshot = {
             "pair": normalize_pair(pair),
             "timestamp": time.time(),
             "bids": bids,
             "asks": asks,
         }
+        return normalize_orderbook(snapshot, pair=pair)
 
     def fetch_balances(self) -> Dict[str, float]:
         payload = self._request("GET", "/api/user-balances", authenticated=True)
