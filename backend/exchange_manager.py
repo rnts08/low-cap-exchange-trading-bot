@@ -97,14 +97,16 @@ class ExchangeManager:
                 client = get_exchange_client(name, creds)
             except ValueError:
                 continue
-            pairs = pairs_for_exchange(self.config, name)
-            if not pairs:
+            configured_pairs = self.config.enabled_pairs.get(name)
+            if configured_pairs is None:
                 try:
                     raw_pairs = hydrate_pairs_from_market(self.config, name, client)
                 except Exception as exc:  # pragma: no cover
                     log_action("pair_hydration_failure", {"exchange": name, "error": str(exc)})
                     raw_pairs = ()
                 pairs = tuple(raw_pairs or ())
+            else:
+                pairs = tuple(configured_pairs)
             extras: List[str] = []
             if not pairs:
                 try:
