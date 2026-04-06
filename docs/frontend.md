@@ -4,6 +4,7 @@
 - Displays key balance information, P&L breakdown, analytics bars, and training status cards so you can see how every enabled exchange contributes to the model.
 - Shows the dashboard-level API heartbeat, portfolio snapshots, background job status, and recent trade feed for normalized data from all exchanges.
 - Provides progress bars that compare average slippage and insight throughput, alongside quick-hit metrics for the training loop and insight history.
+- Includes stream-fed chart cards for pair mid-price/slippage trends and cycle success timelines so training drift is visible across consecutive loops.
 
 ## Trading Interface
 - Shows live trades executed during execution mode and simulated trades during training, with each row annotated by exchange, side, price, quantity, and timestamp.

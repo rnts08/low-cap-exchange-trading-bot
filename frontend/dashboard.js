@@ -1,6 +1,16 @@
 import { formatDecimal, buildSparkline } from "./utils.js";
 import { subscribeStatus, refreshStatus, startStatusStream } from "./status_stream.js";
 
+const HISTORY_LIMIT = 120;
+const DASHBOARD_HISTORY = {
+  midByPair: new Map(),
+  slippageSeries: [],
+  cycleSuccessSeries: [],
+  seenSnapshots: new Set(),
+  seenAnalytics: new Set(),
+  seenCycles: new Set(),
+};
+
 function flattenPairMetadata(pairs) {
   if (!pairs) {
     return [];
@@ -58,6 +68,86 @@ function summarizeInsight(result) {
       return `${key}: ${numeric}`;
     });
   return parts.join(" · ");
+}
+
+function appendBounded(series, value, limit = HISTORY_LIMIT) {
+  series.push(value);
+  if (series.length > limit) {
+    series.splice(0, series.length - limit);
+  }
+}
+
+function recordStatusHistory(status) {
+  if (!status) return;
+  const snapshots = status?.snapshots || [];
+  snapshots.forEach((snapshot) => {
+    const pair = snapshot?.pair;
+    const key = `${pair}:${snapshot?.timestamp}`;
+    if (!pair || DASHBOARD_HISTORY.seenSnapshots.has(key)) {
+      return;
+    }
+    DASHBOARD_HISTORY.seenSnapshots.add(key);
+    if (DASHBOARD_HISTORY.seenSnapshots.size > 600) {
+      DASHBOARD_HISTORY.seenSnapshots.clear();
+    }
+    const book = snapshot?.data || {};
+    const bids = Array.isArray(book?.bids) ? book.bids : [];
+    const asks = Array.isArray(book?.asks) ? book.asks : [];
+    if (!bids.length || !asks.length) {
+      return;
+    }
+    const bestBid = Number(bids[0]?.price);
+    const bestAsk = Number(asks[0]?.price);
+    if (!Number.isFinite(bestBid) || !Number.isFinite(bestAsk)) {
+      return;
+    }
+    const mid = (bestBid + bestAsk) / 2;
+    const series = DASHBOARD_HISTORY.midByPair.get(pair) || [];
+    appendBounded(series, mid);
+    DASHBOARD_HISTORY.midByPair.set(pair, series);
+  });
+  const analytics = status?.analytics || [];
+  analytics.forEach((entry) => {
+    if (entry?.metric !== "avg_slippage") {
+      return;
+    }
+    const key = `${entry?.pair}:${entry?.metric}:${entry?.recorded}`;
+    if (DASHBOARD_HISTORY.seenAnalytics.has(key)) {
+      return;
+    }
+    DASHBOARD_HISTORY.seenAnalytics.add(key);
+    if (DASHBOARD_HISTORY.seenAnalytics.size > 600) {
+      DASHBOARD_HISTORY.seenAnalytics.clear();
+    }
+    const value = Number(entry?.value);
+    if (Number.isFinite(value)) {
+      appendBounded(DASHBOARD_HISTORY.slippageSeries, value);
+    }
+  });
+  const cycle = status?.training?.cycle_summary || {};
+  if (cycle?.timestamp) {
+    const key = String(cycle.timestamp);
+    if (!DASHBOARD_HISTORY.seenCycles.has(key)) {
+      DASHBOARD_HISTORY.seenCycles.add(key);
+      if (DASHBOARD_HISTORY.seenCycles.size > 300) {
+        DASHBOARD_HISTORY.seenCycles.clear();
+      }
+      const total = Number(cycle.total_pairs) || 0;
+      const processed = Number(cycle.processed_pairs) || 0;
+      const successRate = total > 0 ? (processed / total) * 100 : 0;
+      appendBounded(DASHBOARD_HISTORY.cycleSuccessSeries, successRate);
+    }
+  }
+}
+
+function selectPrimaryPair(status) {
+  const summary = status?.training?.pair_summary || {};
+  const ranked = Object.entries(summary).sort(([, a], [, b]) => (b?.score || 0) - (a?.score || 0));
+  if (ranked.length) {
+    return ranked[0][0];
+  }
+  const keys = Array.from(DASHBOARD_HISTORY.midByPair.keys());
+  return keys[0] || null;
 }
 
 async function handleDashboardTrainingToggle(paused) {
@@ -272,6 +362,40 @@ function renderFailureSummary(target, status) {
     <article class="stat-card">
       <h3>Failure summary</h3>
       <ul class="analytics-list">${rows}</ul>
+    </article>
+  `;
+}
+
+function renderPairMetricTrends(target, status) {
+  if (!target) return;
+  const primaryPair = selectPrimaryPair(status);
+  const midSeries = primaryPair ? DASHBOARD_HISTORY.midByPair.get(primaryPair) || [] : [];
+  const slippageSeries = DASHBOARD_HISTORY.slippageSeries || [];
+  const midChart = buildSparkline(midSeries);
+  const slipChart = buildSparkline(slippageSeries);
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Pair trends</h3>
+      <p>Primary pair: <strong>${primaryPair || "n/a"}</strong></p>
+      <p class="stat-note">Mid-price over stream updates (${midSeries.length} points)</p>
+      ${midChart || "<p>No mid-price data yet.</p>"}
+      <p class="stat-note">Avg slippage over stream updates (${slippageSeries.length} points)</p>
+      ${slipChart || "<p>No slippage data yet.</p>"}
+    </article>
+  `;
+}
+
+function renderCycleTimeline(target) {
+  if (!target) return;
+  const series = DASHBOARD_HISTORY.cycleSuccessSeries || [];
+  const chart = buildSparkline(series);
+  const latest = series.length ? series[series.length - 1] : null;
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Cycle timeline</h3>
+      <p class="stat-note">Training cycle success rate history (${series.length} cycles)</p>
+      ${chart || "<p>No cycle history yet.</p>"}
+      <p class="stat-note">${latest == null ? "Waiting for cycle summaries." : `Latest success rate: ${latest.toFixed(1)}%`}</p>
     </article>
   `;
 }
@@ -595,12 +719,15 @@ function refreshDashboard(status) {
   if (!status) {
     return;
   }
+  recordStatusHistory(status);
   const trainingProgressTarget = document.getElementById("training-progress");
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
   const exchangeCoverageTarget = document.getElementById("exchange-coverage");
   const cycleHealthTarget = document.getElementById("cycle-health");
   const failureSummaryTarget = document.getElementById("failure-summary");
+  const pairTrendTarget = document.getElementById("pair-trends");
+  const cycleTimelineTarget = document.getElementById("cycle-timeline");
   const pairInsightsTarget = document.getElementById("pair-insights");
   const modeTarget = document.getElementById("mode-control");
   const statusTarget = document.getElementById("status-grid");
@@ -617,6 +744,8 @@ function refreshDashboard(status) {
   renderAnalyticsSummary(analyticsTarget, status);
   renderCycleHealth(cycleHealthTarget, status);
   renderFailureSummary(failureSummaryTarget, status);
+  renderPairMetricTrends(pairTrendTarget, status);
+  renderCycleTimeline(cycleTimelineTarget, status);
   renderExchangeCoverage(exchangeCoverageTarget, status);
   renderPairInsights(pairInsightsTarget, status);
   renderModeControl(modeTarget, status);
@@ -650,9 +779,14 @@ export async function initializeDashboard() {
       <div id="mode-control"></div>
     </div>
     <div class="panel-grid">
+      <div id="pair-trends"></div>
+      <div id="cycle-timeline"></div>
       <div id="exchange-coverage"></div>
+    </div>
+    <div class="panel-grid">
       <div id="pair-insights"></div>
       <div id="insight-timeline"></div>
+      <div id="training-progress"></div>
     </div>
     <div class="panel-grid">
       <div id="status-grid"></div>
@@ -665,6 +799,8 @@ export async function initializeDashboard() {
       <div id="job-status"></div>
     </div>
     <div class="panel-grid">
+      <div id="training-outcome"></div>
+      <div id="analytics-summary"></div>
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">
