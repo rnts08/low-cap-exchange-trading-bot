@@ -57,6 +57,7 @@
 ### Testing
 
 - `python3 -m pytest` runs both unit tests for the exchange abstraction and the lightweight status/e2e integration that spins up the HTTP handler with stubbed connections.
+- `tests/test_e2e_stream_settings.py` covers SSE streaming and end-to-end `/api/settings` mode/pair workflows without touching live exchange state.
 - Tests are designed to avoid persisting data to `data/system.db` or `data/trading.db`; stubbed connections and in-memory data ensure your databases are untouched while verifying balances, pair normalization, and the `/api/status` contract.
 - `tests/test_algorithms.py` ensures every pluggable strategy described in `docs/algorithm_plan.md` emits measurable insights using mock snapshots/trades so you can experiment with new heuristics without touching real exchanges.
 - `tests/test_training_manager.py` validates that the training snapshot includes pair/exchange summaries and highlights the best algorithm per pair for the frontend to render insight cards.

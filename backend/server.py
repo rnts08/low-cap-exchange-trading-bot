@@ -27,6 +27,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 TRAINING_MANAGER = TrainingManager()
 _EXCHANGE_CACHE: Dict[str, Any] = {
     "timestamp": 0.0,
+    "signature": "",
     "balances": {},
     "available_pairs": [],
     "recent_trades": [],
@@ -195,17 +196,22 @@ def _exchange_snapshot(config) -> Dict[str, Any]:
 def _schedule_exchange_cache_refresh(config) -> None:
     global _EXCHANGE_CACHE_REFRESHING
     now = time.time()
+    signature = _exchange_cache_signature(config)
     with _EXCHANGE_CACHE_LOCK:
         if _EXCHANGE_CACHE_REFRESHING:
             return
-        if now - float(_EXCHANGE_CACHE.get("timestamp", 0.0)) <= _EXCHANGE_CACHE_TTL_SECONDS:
+        cached_signature = str(_EXCHANGE_CACHE.get("signature", ""))
+        if (
+            cached_signature == signature
+            and now - float(_EXCHANGE_CACHE.get("timestamp", 0.0)) <= _EXCHANGE_CACHE_TTL_SECONDS
+        ):
             return
         _EXCHANGE_CACHE_REFRESHING = True
-    worker = threading.Thread(target=_refresh_exchange_cache, args=(config,), daemon=True)
+    worker = threading.Thread(target=_refresh_exchange_cache, args=(config, signature), daemon=True)
     worker.start()
 
 
-def _refresh_exchange_cache(config) -> None:
+def _refresh_exchange_cache(config, signature: str) -> None:
     global _EXCHANGE_CACHE_REFRESHING
     try:
         manager = ExchangeManager(config)
@@ -232,6 +238,7 @@ def _refresh_exchange_cache(config) -> None:
             _EXCHANGE_CACHE.update(
                 {
                     "timestamp": time.time(),
+                    "signature": signature,
                     "balances": balances,
                     "available_pairs": available_pairs,
                     "recent_trades": recent_trades,
@@ -240,6 +247,19 @@ def _refresh_exchange_cache(config) -> None:
     finally:
         with _EXCHANGE_CACHE_LOCK:
             _EXCHANGE_CACHE_REFRESHING = False
+
+
+def _exchange_cache_signature(config) -> str:
+    summary = {
+        "manager": id(ExchangeManager),
+        "enabled_exchanges": list(config.enabled_exchanges),
+        "enabled_pairs": {name: list(pairs) for name, pairs in sorted(config.enabled_pairs.items())},
+        "credentials": {
+            name: bool((creds or {}).get("api_key") or (creds or {}).get("api_secret"))
+            for name, creds in sorted(config.exchange_credentials.items())
+        },
+    }
+    return json.dumps(summary, sort_keys=True)
 
 
 def _guess_content_type(path: str) -> str:
@@ -425,6 +445,7 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         persist_settings(config)
         with _EXCHANGE_CACHE_LOCK:
             _EXCHANGE_CACHE["timestamp"] = 0.0
+            _EXCHANGE_CACHE["signature"] = ""
         log_action("settings_update", {"updated": updated})
         manager = ExchangeManager(config)
         try:
