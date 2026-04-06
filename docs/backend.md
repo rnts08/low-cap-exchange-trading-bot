@@ -43,7 +43,7 @@
 
 - `backend/execution.py` plans trades from normalized orderbooks, applies risk checks, and activates per-pair circuit breakers with configurable duration.
 - `backend/risk.py` and `backend.circuit_breakers.py` enforce stale-data and budget checks. `evaluate_risk()` returns a boolean so `execution.wake_execution_loop()` can skip blocked pairs.
-- Live order placement is gated by `live_trading_enabled`; when disabled, execution still runs planning/risk checks but logs `execute_trade_skipped` instead of sending orders.
+- Live order placement is gated by `live_trading_enabled` (defaults to `False`); when disabled, execution still runs planning/risk checks but logs `execute_trade_skipped` instead of sending orders.
 - Training mode can stay active while execution is paused: `TrainingManager._run()` checks `config.mode` and only runs when `training` is selected, so toggling execution doesn’t halt analytics.
 
 ## Auditability

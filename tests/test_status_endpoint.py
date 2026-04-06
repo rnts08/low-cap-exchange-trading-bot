@@ -165,6 +165,33 @@ def test_build_enabled_pair_map_respects_selected_exchanges():
     assert "cexius" in result
 
 
+def test_status_reports_live_trading_disabled_by_default(monkeypatch):
+    config = AppConfig()
+    config.enabled_exchanges = ("nestex",)
+    config.exchange_credentials = {"nestex": {"api_key": "key", "api_secret": "secret"}}
+    monkeypatch.setattr("backend.server.load_settings", lambda: config)
+    monkeypatch.setattr("backend.server.persist_settings", lambda _: None)
+    monkeypatch.setattr("backend.server.run_migrations", lambda: None)
+    monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
+    monkeypatch.setattr("backend.server.TRAINING_MANAGER", DummyTraining())
+    monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {})
+    monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
+    monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
+    monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
+    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        payload = json.load(urlopen(f"http://127.0.0.1:{port}/api/status"))
+        assert payload["settings"]["live_trading_enabled"] is False
+    finally:
+        server.shutdown()
+        thread.join()
+
+
 def test_settings_post_updates_limits_and_circuit_breakers(monkeypatch):
     config = AppConfig(
         enabled_exchanges=("nestex",),

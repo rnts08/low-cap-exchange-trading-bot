@@ -40,7 +40,7 @@
 - The dashboard now surfaces background jobs, average slippage progress, and available markets, letting you verify that the Nestex client is polling the markets you care about.
 - Settings support entering API keys/secrets plus selecting which markets to include; the dashboard picks up those selections via the `/api/settings` endpoint and refreshes the status API automatically.
 - Settings now include dedicated controls for pair budget/drawdown limits, data retention, training/execution intervals, and circuit-breaker thresholds so risk controls can be adjusted from the UI without editing files.
-- Execution mode now has a live-order safety toggle; when disabled the backend still runs planning/risk checks but skips actual exchange order placement.
+- Execution mode now has a live-order safety toggle (disabled by default); when disabled the backend still runs planning/risk checks but skips actual exchange order placement.
 - A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
 - `/ws/prices?stream=1` now serves Server-Sent Events (SSE) with status snapshots so UI panels can consume live updates; plain `/ws/prices` still returns JSON metadata for compatibility.
 - The dashboard now presents training cards, analytics bars, and P&L summaries so you can compare ghost trades with live fills, and the settings panel exposes exchange toggles plus a training/execution mode switch that flips the backend state.
