@@ -4,7 +4,7 @@
 
 - `backend/config.py` loads and persists `AppConfig` from `system.db`, including mode (`training`/`execution`), enabled exchanges/pairs, API keys, and risk limits.
 - `persist_settings()` writes each field back to SQLite via `backend.db_system`, while `load_settings()` casts JSON and tuple fields back into the dataclass.
-- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the manager saves credentials, toggles enabled exchanges/pairs, cheats the mode switch, and logs every action for auditability.
+- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the manager saves credentials, toggles enabled exchanges/pairs (via `_build_enabled_pair_map()` so every dropdown selection is normalized), cheats the mode switch, and logs every action for auditability. The handler also owns the `/ws/prices` stub response so the UI can poll without hitting missing endpoints.
 
 ## Exchange Integration
 
