@@ -1,5 +1,12 @@
 # Low-Cap Exchange Trade Bot
 
+## Feature highlights
+- **Multi-exchange normalization** – Nestex, Klingex, and Cexius share the same exchange registry/throttled clients so every balance, ticker, and trade appears in the same format.
+- **Training-first insights** – The dashboard receives `pair_summary`, `exchange_summary`, and `insight_history` along with analytics/slippage snapshots so you can compare algorithm fit, exchange coverage, and insight volume without extra APIs.
+- **Dashboard + controls** – Balanced graphs (slippage, mid-price, P&L), trading lists, exchange coverage, audit log, and training controls (pause/resume/mode switch) visualize ongoing cycles, while the settings panel lets you save API keys and pair selections per exchange.
+- **Pluggable algorithms + evaluator** – Strategies under `backend/algorithms/` emit normalized results, `AlgorithmEvaluator` scores them per pair, and training collects insights over every selected market to tune the next cycle.
+- **Safety + persistence** – Settings are persisted to `system.db`, training snapshots/analytics go to `trading.db`, and Docker compose with named volumes keeps data between restarts while the logs/changelog capture every update.
+
 ## Local development with Docker
 
 1. Install Docker and Docker Compose (or use the Docker CLI with Compose support).

@@ -48,3 +48,8 @@
 - `backend/audit.py` records every user action, configuration change, and warnings/errors so you can replay decisions via the `audit_log` table. The dashboard fetches recent actions and displays them in the log panel.
 - `backend/server.py` is the gateway: it calls `run_migrations()`, persists settings, starts `TrainingManager`, and serves `/api/status`, `/api/tickers`, `/ws/prices`, `/api/settings`, and `/api/training`.
 - `backend.service.py` wraps the long-running loops for training and execution; `scripts/run_training.sh`/`run_execution.sh` proxy to it for easy container orchestration.
+
+## Quick usage notes
+- Run `docker compose up --build` to rebuild the app, `docker compose logs --tail 20` to inspect startup, and `docker compose down` when finished; the Compose stack mounts `/app/data` for persistent `system.db`/`trading.db`.
+- Settings available via `/api/settings` include exchange credentials, enabled exchanges, enabled pairs, and mode; the dashboard polls `/api/status`/`/api/training` to stay in sync.
+- Training stays active whenever any exchange has credentials; toggle execution/training mode (and pause/resume) from the UI, while the audit log tracks changes for later review.

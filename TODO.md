@@ -57,23 +57,9 @@
   - Files: `frontend/dashboard.js`, `frontend/styles.css`
   - Behaviors: `analytics_summary`, `background_jobs section`, `available_pairs count`
 
-## Stage 4: Infrastructure & Testing
-- [ ] Containerize the application for training + execution.
-  - Files: `Dockerfile`, `docker-compose.yml`, `scripts/run_training.sh`, `scripts/run_execution.sh`
-  - Functions/Scripts: `build_image()`, `start_training_worker()`, `start_execution_worker()`
-- [ ] Enable docker-compose workflow with persistent data volume.
-  - Files: `Dockerfile`, `docker-compose.yml`, `README.md`
-  - Behaviors: `docker compose up --build`, `data volume at /app/data`, `env credentials pass-through`
-- [ ] Add unit tests and E2E flows.
-  - Files: `tests/unit/backend/test_*`, `tests/e2e/test_dashboard_flow.py`
-  - Focus: training data collection, execution safeguards, dashboard render, mode switching.
-- [ ] Add documentation for running/troubleshooting.
-  - Files: `README.md`, `docs/usage.md`
-  - Content: setup steps, training vs execution guidelines, data retention policies
-- [ ] Provide orchestrators and API surface for frontend integrations.
-  - Files: `backend/service.py`, `backend/server.py`, `scripts/run_training.sh`, `scripts/run_execution.sh`, `scripts/run_server.sh`
-  - Functions: `run_training_session()`, `run_execution_session()`, `run_server()`
-  - Behaviors: `API status polling`, `audit log delivery`
-- [ ] Verify container rebuild/logs and commit.
-  - Steps: `docker compose up --build`, `docker compose logs --tail 20`, `docker compose down`
-  - Notes: commit changes with descriptive message to capture what was done.
+## Remaining work
+- Execution mode completion (full `backend/execution.py` loop, circuit breakers, real find/trade integration without interrupting training)
+- Multi-algorithm tuning/comparison (configurable parameters per pair, reinforcement/adaptive strategies, highlight best-performing algorithms from `ALGORITHMS.md`)
+- Dashboard visuals expansion (mid-price/slippage line charts, P&L/balance history, algorithm-fit graphs, and recovered training outcome/audit visuals)
+- Integration/testing polish (multi-exchange regression tests, UI flow coverage, credentialed exchange simulation without hitting real DBs)
+- Documentation cleanup (clear onboarding/usage guide, instructions for adding exchanges/algorithms, final changelog updates)
