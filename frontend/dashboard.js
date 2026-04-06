@@ -680,40 +680,40 @@ let refreshTimer;
 async function refreshDashboard() {
   const status = await fetchStatus();
   const summaryTarget = document.getElementById("balance-summary");
-  const statusTarget = document.getElementById("status-grid");
-  const exchangeTarget = document.getElementById("exchange-summary");
-  const exchangeCoverageTarget = document.getElementById("exchange-coverage");
-  const pairInsightsTarget = document.getElementById("pair-insights");
-  const chartTarget = document.getElementById("portfolio-chart");
-  const modeTarget = document.getElementById("mode-control");
+  const tradesTarget = document.getElementById("trade-history");
   const performanceTarget = document.getElementById("performance-charts");
-  const progressTarget = document.getElementById("training-progress");
+  const trainingProgressTarget = document.getElementById("training-progress");
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
+  const exchangeCoverageTarget = document.getElementById("exchange-coverage");
+  const pairInsightsTarget = document.getElementById("pair-insights");
+  const modeTarget = document.getElementById("mode-control");
+  const statusTarget = document.getElementById("status-grid");
+  const exchangeTarget = document.getElementById("exchange-summary");
   const pnlTarget = document.getElementById("pnl-summary");
+  const portfolioTarget = document.getElementById("portfolio-chart");
   const scoreTarget = document.getElementById("algorithm-scores");
-  const tradeTarget = document.getElementById("trade-history");
-  const insightsTarget = document.getElementById("algorithm-insights");
-  const jobTarget = document.getElementById("job-status");
-  const auditTarget = document.getElementById("audit-log");
   const timelineTarget = document.getElementById("insight-timeline");
+  const jobTarget = document.getElementById("job-status");
+  const insightsTarget = document.getElementById("algorithm-insights");
+  const auditTarget = document.getElementById("audit-log");
   renderBalanceSummary(summaryTarget, status);
-  renderStatusGrid(statusTarget, status);
-  renderExchangeSummary(exchangeTarget, status);
+  renderTradeHistory(tradesTarget, status);
+  renderPerformanceCharts(performanceTarget, status);
+  renderTrainingProgress(trainingProgressTarget, status);
+  renderTrainingOutcome(trainingOutcomeTarget, status);
+  renderAnalyticsSummary(analyticsTarget, status);
   renderExchangeCoverage(exchangeCoverageTarget, status);
   renderPairInsights(pairInsightsTarget, status);
   renderModeControl(modeTarget, status);
-  renderPerformanceCharts(performanceTarget, status);
-  renderPortfolioChart(chartTarget, status);
-  renderTrainingProgress(progressTarget, status);
-  renderTrainingOutcome(trainingOutcomeTarget, status);
-  renderAnalyticsSummary(analyticsTarget, status);
-  renderAlgorithmScores(scoreTarget, status);
+  renderStatusGrid(statusTarget, status);
+  renderExchangeSummary(exchangeTarget, status);
   renderPnLOverview(pnlTarget, status);
-  renderTradeHistory(tradeTarget, status);
+  renderPortfolioChart(portfolioTarget, status);
+  renderAlgorithmScores(scoreTarget, status);
+  renderInsightTimeline(timelineTarget, status);
   renderJobStatus(jobTarget, status);
   renderAlgorithmInsights(insightsTarget, status);
-  renderInsightTimeline(timelineTarget, status);
   renderAuditLog(auditTarget, status);
   const statusEl = document.getElementById("api-status");
   if (statusEl) {
@@ -727,37 +727,37 @@ export async function initializeDashboard() {
   dashboard.innerHTML = `
     <div class="panel-grid">
       <div id="balance-summary"></div>
-      <div id="trade-history"></div>
+      <div class="middle-column">
+        <div id="trade-history"></div>
+        <div id="performance-charts"></div>
+      </div>
     </div>
     <div class="panel-grid">
-      <div id="performance-charts"></div>
       <div id="training-progress"></div>
-    </div>
-    <div class="panel-grid">
       <div id="training-outcome"></div>
+    </div>
+    <div class="panel-grid">
       <div id="analytics-summary"></div>
-    </div>
-    <div class="panel-grid">
       <div id="exchange-coverage"></div>
+    </div>
+    <div class="panel-grid">
       <div id="pair-insights"></div>
-    </div>
-    <div class="panel-grid">
       <div id="mode-control"></div>
-      <div id="status-grid"></div>
     </div>
     <div class="panel-grid">
+      <div id="status-grid"></div>
       <div id="exchange-summary"></div>
+    </div>
+    <div class="panel-grid">
       <div id="pnl-summary"></div>
+      <div id="portfolio-chart"></div>
     </div>
     <div class="panel-grid">
       <div id="algorithm-scores"></div>
       <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
-      <div id="portfolio-chart"></div>
       <div id="job-status"></div>
-    </div>
-    <div class="panel-grid">
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">

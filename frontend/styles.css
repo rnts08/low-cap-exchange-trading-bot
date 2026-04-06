@@ -282,6 +282,12 @@ section {
   gap: 1rem;
 }
 
+.middle-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .panel-grid.full-width-row {
   grid-template-columns: repeat(3, minmax(240px, 1fr));
 }
