@@ -44,6 +44,7 @@
 - The dashboard now also includes a dedicated mode-control card (with a training pause/resume button), sparkline charts for mid-price and slippage trends, and job summaries that truncate large pair lists so the UI highlights the status of every configured exchange without overflowing the layout.
 - Recent trades now live beside the balance snapshot while the audit log stretches across the full width below the analytics blocks for better readability.
 - KlingEx joins Nestex and Cexius inside the normalized exchange registry so the dashboard can collect tickers, snapshots, and balances from every authenticated provider the same way; connection failures are logged and the service keeps running so training doesn't stop when KlingEx is temporarily unreachable.
+- Training now catches per-pair errors inside the background loop and emits `training_pair_error` actions so other pairs keep collecting data even if one pair fails temporarily.
 
 ### Testing
 

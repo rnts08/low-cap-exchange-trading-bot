@@ -7,7 +7,6 @@ import json
 
 from backend.audit import log_action
 from backend.db_system import get_system_connection
-from backend.api_client import normalize_exchange_name
 
 
 @dataclass
@@ -85,6 +84,8 @@ def _cast_value(key: str, raw_value: str) -> Any:
 def _sanitize_enabled_exchanges(value: Iterable[str] | None) -> Tuple[str, ...]:
     if not value:
         return ("nestex",)
+    from backend.api_client import normalize_exchange_name
+
     normalized = tuple(
         filter(None, (normalize_exchange_name(item) for item in value if isinstance(item, str)))
     )

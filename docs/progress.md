@@ -5,6 +5,7 @@
 - Application already captures training/execution lifecycle, exchange abstractions, and dashboards; the UI now surfaces mode control, sparklines, insight-friendly summaries, algorithm scorecards, and per-job pair metadata so the training pipeline is easier to monitor.
 - Recent trades now appear beside the balance snapshot while the audit log spans the full width beneath the analytics cards, keeping critical history visible without cluttering the grid.
 - Multi-exchange registration now delivers metadata descriptors to the settings panel, while the training manager records per-algorithm scores via `AlgorithmEvaluator` before publishing scores in the dashboard and logging higher-performing pairs.
+- The training loop now rescues per-pair failures, logging them as `training_pair_error` while letting the rest of the selected pairs keep cycling so audits show all enabled pairs rather than halting after the first failure.
 
 ## Decisions & Context
 - Base configuration lives in `backend/config.py` with persistent settings for credentials, enabled exchanges, and per-exchange pair limits. Training requires at least one exchange with `api_key`, otherwise it waits for credentials.

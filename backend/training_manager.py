@@ -94,11 +94,19 @@ class TrainingManager:
                 for ctx in contexts:
                     trades = ctx.client.fetch_trades() or []
                     for pair in ctx.pairs:
-                        snapshot = collect_tick(ctx.client, pair)
-                        ghost = simulate_ghost_trades(snapshot)
-                        compute_fee_slippage([ghost])
-                        list(compare_to_historical(pair, threshold=0.02))
-                        self._apply_algorithms(ctx.name, pair, snapshot, trades)
+                        try:
+                            snapshot = collect_tick(ctx.client, pair)
+                            ghost = simulate_ghost_trades(snapshot)
+                            compute_fee_slippage([ghost])
+                            list(compare_to_historical(pair, threshold=0.02))
+                            self._apply_algorithms(ctx.name, pair, snapshot, trades)
+                        except Exception as exc:
+                            self._last_error = str(exc)
+                            log_action(
+                                "training_pair_error",
+                                {"exchange": ctx.name, "pair": pair, "error": self._last_error},
+                            )
+                            continue
                 self._last_cycle = time.time()
                 if self._session_id:
                     snapshot_session_state(self._session_id, {"last_cycle": self._last_cycle})
