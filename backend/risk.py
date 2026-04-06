@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from backend.db_trading import get_trading_connection
 
 
-def evaluate_risk(pair: str, budget: float) -> bool:
+def evaluate_risk(pair: str, budget: float, stale_data_seconds: int = 30) -> bool:
     """Return True if it's safe to trade based on budget and data freshness."""
     if budget <= 0:
         record_risk_event(pair, "critical", "Budget depleted")
@@ -24,7 +24,7 @@ def evaluate_risk(pair: str, budget: float) -> bool:
         return True
 
     last_seen = datetime.fromisoformat(row["timestamp"])
-    if datetime.utcnow() - last_seen > timedelta(seconds=30):
+    if datetime.utcnow() - last_seen > timedelta(seconds=max(stale_data_seconds, 1)):
         record_risk_event(pair, "warning", "Stale order book")
         return False
 

@@ -1,6 +1,7 @@
 """Manage the lifecycle between training and execution."""
 
 import json
+from collections.abc import Mapping
 from typing import Dict, Any, Iterable
 
 from backend.audit import log_action
@@ -40,12 +41,23 @@ def sync_training_state() -> AppConfig:
     return load_settings()
 
 
-def toggle_mode(mode: str, restricted_pairs: Iterable[str]) -> None:
+def toggle_mode(mode: str, restricted_pairs: Mapping[str, Iterable[str]] | Iterable[str]) -> None:
     """Switch between training and execution."""
     config = load_settings()
     config.mode = mode
-    config.enabled_pairs = tuple(restricted_pairs)
-    persist_settings(config)  # type: ignore[name-defined]
+    if isinstance(restricted_pairs, Mapping):
+        normalized = {}
+        for exchange, pairs in restricted_pairs.items():
+            if not isinstance(exchange, str):
+                continue
+            bucket = tuple(str(pair) for pair in (pairs or ()))
+            normalized[exchange.lower()] = bucket
+        if normalized:
+            config.enabled_pairs = normalized
+    else:
+        # Backward-compatible path for legacy callers that only pass a pair list.
+        config.enabled_pairs = {**config.enabled_pairs, "nestex": tuple(str(pair) for pair in restricted_pairs)}
+    persist_settings(config)
     log_action("toggle_mode", {"mode": mode, "restricted_pairs": restricted_pairs})
 
 

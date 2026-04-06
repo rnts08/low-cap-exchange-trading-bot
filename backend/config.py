@@ -24,6 +24,8 @@ class AppConfig:
     retention_days: int = 30
     training_interval: float = 1.0
     execution_interval: float = 0.5
+    circuit_breaker_seconds: int = 60
+    stale_data_seconds: int = 30
 
 
 def load_settings() -> AppConfig:

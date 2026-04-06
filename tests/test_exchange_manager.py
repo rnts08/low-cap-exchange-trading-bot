@@ -104,42 +104,31 @@ def test_contexts_respects_selected_pairs(monkeypatch):
     assert contexts[0].pairs == ("BTC/USDT",)
 
 
-def test_contexts_handles_hydration_failure(monkeypatch):
+def test_contexts_explicit_empty_pairs_remain_inactive(monkeypatch):
     config = AppConfig(
         enabled_exchanges=("test",),
         exchange_credentials={"test": {"api_key": "abc"}},
         enabled_pairs={"test": ()},
     )
-    client = DummyClient()
+    client = DummyClient(balances={"BTC": 2}, tickers=[{"pair": "BTC/USDT"}])
     monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
-    def raise_error(*args, **kwargs):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr("backend.exchange_manager.hydrate_pairs_from_market", raise_error)
-    monkeypatch.setattr("backend.exchange_manager.log_action", lambda *args, **kwargs: None)
     manager = ExchangeManager(config)
     contexts = list(manager.contexts())
     assert len(contexts) == 1
     assert contexts[0].pairs == ()
 
 
-def test_contexts_avoids_hydration_when_pairs_set(monkeypatch):
+def test_contexts_defaults_to_balance_pairs_when_unconfigured(monkeypatch):
     config = AppConfig(
         enabled_exchanges=("test",),
         exchange_credentials={"test": {"api_key": "abc"}},
-        enabled_pairs={"test": ()},
+        enabled_pairs={},
     )
-    client = DummyClient()
+    client = DummyClient(
+        balances={"btc": 1.25, "eth": 0},
+        tickers=[{"pair": "BTC/USDT"}, {"pair": "ETH/USDT"}, {"pair": "ADA/USDT"}],
+    )
     monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
-    called = False
-
-    def raise_if_called(*args, **kwargs):
-        nonlocal called
-        called = True
-        raise RuntimeError("should not hydrate")
-
-    monkeypatch.setattr("backend.exchange_manager.hydrate_pairs_from_market", raise_if_called)
     manager = ExchangeManager(config)
     contexts = list(manager.contexts())
-    assert contexts[0].pairs == ()
-    assert called is False
+    assert contexts[0].pairs == ("BTC/USDT",)

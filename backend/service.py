@@ -85,7 +85,13 @@ def run_execution_session(duration_seconds: int = 60) -> None:
     try:
         while time.time() - start < duration_seconds:
             for ctx in contexts:
-                wake_execution_loop(ctx.client, ctx.pairs, config.budget_per_pair)
+                wake_execution_loop(
+                    ctx.client,
+                    ctx.pairs,
+                    config.budget_per_pair,
+                    stale_data_seconds=config.stale_data_seconds,
+                    circuit_breaker_seconds=config.circuit_breaker_seconds,
+                )
             time.sleep(config.execution_interval)
     finally:
         log_action("end_execution_session", {"duration": time.time() - start})

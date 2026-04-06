@@ -13,6 +13,7 @@
 ## Settings
 - Lets users manage API keys for each registered exchange, pair restrictions, and housekeeping (mode selection, retention, budget).
 - Includes exchange toggles, a pair grid that defaults to balances with coins, and separate actions to save API credentials or pair selections.
+- Exposes limits/risk controls (budget, drawdown, retention, training/execution intervals, circuit-breaker duration, stale-data threshold) through dedicated settings inputs.
 - Provides a training/execution mode switch so you can pause the analytics loop when switching to real trades and resume once the algorithm is dialed in.
 
 ## Architecture

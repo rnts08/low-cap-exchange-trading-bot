@@ -97,6 +97,20 @@ def _build_enabled_pair_map(
     return pairs_map
 
 
+def _as_float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _response_payload() -> Dict[str, Any]:
     conn = get_trading_connection()
     cursor = conn.cursor()
@@ -149,6 +163,13 @@ def _response_payload() -> Dict[str, Any]:
             "enabled_exchanges": list(config.enabled_exchanges),
             "enabled_pairs": {name: list(pairs) for name, pairs in config.enabled_pairs.items()},
             "supported_exchanges": [asdict(entry) for entry in available_exchanges()],
+            "budget_per_pair": config.budget_per_pair,
+            "max_drawdown": config.max_drawdown,
+            "retention_days": config.retention_days,
+            "training_interval": config.training_interval,
+            "execution_interval": config.execution_interval,
+            "circuit_breaker_seconds": config.circuit_breaker_seconds,
+            "stale_data_seconds": config.stale_data_seconds,
         },
         "recent_sessions": list(track_mode_history())[:5],
         "training": TRAINING_MANAGER.status_snapshot(),
@@ -260,15 +281,51 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             updated["enabled_exchanges"] = len(ext)
         if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):
             pairs_map = _build_enabled_pair_map(payload["enabled_pairs"], selected_exchanges, available_ids)
-            if pairs_map:
-                merged = {**config.enabled_pairs}
-                for exchange, pair_list in pairs_map.items():
-                    merged[exchange] = tuple(pair_list)
-                config.enabled_pairs = merged
-                updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
+            merged = {**config.enabled_pairs}
+            for exchange_id in selected_exchanges:
+                merged[exchange_id] = ()
+            for exchange, pair_list in pairs_map.items():
+                merged[exchange] = tuple(pair_list)
+            config.enabled_pairs = merged
+            updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
         if "mode" in payload and payload["mode"] in ("training", "execution"):
             config.mode = payload["mode"]
             updated["mode"] = config.mode
+        numeric_float_fields = {
+            "budget_per_pair": (0.0, None),
+            "max_drawdown": (0.0, None),
+            "training_interval": (0.1, None),
+            "execution_interval": (0.1, None),
+        }
+        for key, (minimum, maximum) in numeric_float_fields.items():
+            if key not in payload:
+                continue
+            parsed = _as_float(payload.get(key))
+            if parsed is None:
+                continue
+            if parsed < minimum:
+                continue
+            if maximum is not None and parsed > maximum:
+                continue
+            setattr(config, key, parsed)
+            updated[key] = parsed
+        numeric_int_fields = {
+            "retention_days": (1, None),
+            "circuit_breaker_seconds": (1, None),
+            "stale_data_seconds": (1, None),
+        }
+        for key, (minimum, maximum) in numeric_int_fields.items():
+            if key not in payload:
+                continue
+            parsed = _as_int(payload.get(key))
+            if parsed is None:
+                continue
+            if parsed < minimum:
+                continue
+            if maximum is not None and parsed > maximum:
+                continue
+            setattr(config, key, parsed)
+            updated[key] = parsed
         persist_settings(config)
         log_action("settings_update", {"updated": updated})
         manager = ExchangeManager(config)

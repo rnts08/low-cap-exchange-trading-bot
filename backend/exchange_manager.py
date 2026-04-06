@@ -6,7 +6,7 @@ from typing import Dict, Iterable, Tuple, List, Any
 from backend.api_client import get_exchange_client
 from backend.audit import log_action
 from backend.config import AppConfig
-from backend.pair_utils import hydrate_pairs_from_market, pairs_for_exchange, normalize_pair
+from backend.pair_utils import normalize_pair
 from backend.exchanges.base import ExchangeClient
 
 
@@ -97,30 +97,22 @@ class ExchangeManager:
                 client = get_exchange_client(name, creds)
             except ValueError:
                 continue
-            configured_pairs = self.config.enabled_pairs.get(name)
-            if configured_pairs is None:
-                try:
-                    raw_pairs = hydrate_pairs_from_market(self.config, name, client)
-                except Exception as exc:  # pragma: no cover
-                    log_action("pair_hydration_failure", {"exchange": name, "error": str(exc)})
-                    raw_pairs = ()
-                pairs = tuple(raw_pairs or ())
-            else:
-                pairs = tuple(configured_pairs)
-            extras: List[str] = []
-            if not pairs:
-                try:
-                    extras = _pairs_from_balances(client, pairs)
-                except Exception as exc:  # pragma: no cover
-                    log_action("balance_pair_enrichment_failure", {"exchange": name, "error": str(exc)})
-                    extras = []
-            if extras:
-                merged: List[str] = list(pairs or ())
-                for candidate in extras:
-                    if candidate not in merged:
-                        merged.append(candidate)
-                pairs = tuple(merged)
+            pairs = self._resolve_pairs(name, client)
             yield ExchangeContext(name=name, client=client, pairs=pairs)
+
+    def _resolve_pairs(self, exchange: str, client: ExchangeClient) -> Tuple[str, ...]:
+        has_explicit_selection = exchange in self.config.enabled_pairs
+        configured_pairs = self.config.enabled_pairs.get(exchange)
+        if has_explicit_selection:
+            return tuple(configured_pairs or ())
+        # Default onboarding: follow balance-backed pairs first so new exchanges do not
+        # auto-enable every market before the user makes explicit selections.
+        try:
+            fallback_pairs = _pairs_from_balances(client, ())
+        except Exception as exc:  # pragma: no cover
+            log_action("balance_pair_enrichment_failure", {"exchange": exchange, "error": str(exc)})
+            fallback_pairs = []
+        return tuple(fallback_pairs or ())
 
     def available_pairs(self) -> List[Dict[str, str]]:
         pairs: List[Dict[str, str]] = []

@@ -157,6 +157,13 @@ function renderSettingsForm(target, status, message = "") {
   const primaryCreds =
     (settings.exchange_credentials || {})[primaryExchange] || {};
   const mode = status?.mode || "training";
+  const budgetPerPair = Number(settings.budget_per_pair ?? 100);
+  const maxDrawdown = Number(settings.max_drawdown ?? 5);
+  const retentionDays = Number(settings.retention_days ?? 30);
+  const trainingInterval = Number(settings.training_interval ?? 1);
+  const executionInterval = Number(settings.execution_interval ?? 0.5);
+  const circuitBreakerSeconds = Number(settings.circuit_breaker_seconds ?? 60);
+  const staleDataSeconds = Number(settings.stale_data_seconds ?? 30);
   target.innerHTML = `
     <h2>Settings</h2>
     <div id="settings-balances" class="settings-balances"></div>
@@ -192,6 +199,35 @@ function renderSettingsForm(target, status, message = "") {
       </div>
       <div class="form-actions">
         <button type="button" id="save-api">Save API credentials</button>
+      </div>
+      <div class="form-section">
+        <p>Limits & circuit breakers:</p>
+        <div class="form-grid">
+          <label>Budget / pair
+            <input type="number" min="0" step="0.01" name="budgetPerPair" value="${budgetPerPair}" />
+          </label>
+          <label>Max drawdown (%)
+            <input type="number" min="0" step="0.1" name="maxDrawdown" value="${maxDrawdown}" />
+          </label>
+          <label>Retention (days)
+            <input type="number" min="1" step="1" name="retentionDays" value="${retentionDays}" />
+          </label>
+          <label>Training interval (sec)
+            <input type="number" min="0.1" step="0.1" name="trainingInterval" value="${trainingInterval}" />
+          </label>
+          <label>Execution interval (sec)
+            <input type="number" min="0.1" step="0.1" name="executionInterval" value="${executionInterval}" />
+          </label>
+          <label>Circuit breaker (sec)
+            <input type="number" min="1" step="1" name="circuitBreakerSeconds" value="${circuitBreakerSeconds}" />
+          </label>
+          <label>Stale data threshold (sec)
+            <input type="number" min="1" step="1" name="staleDataSeconds" value="${staleDataSeconds}" />
+          </label>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" id="save-limits">Save limits & breakers</button>
       </div>
       <div class="mode-section">
         <p>Active mode: <strong>${mode}</strong></p>
@@ -302,13 +338,46 @@ async function saveTradePairs(panel) {
     } else if (messageEl) {
       messageEl.textContent = `Unable to save trade pairs: ${data.error ?? data.message}`;
     }
-    } catch (error) {
-      console.error("Failed to save trade pairs", error);
-      if (messageEl) {
-        messageEl.textContent = "Trade pairs save failed.";
-      }
+  } catch (error) {
+    console.error("Failed to save trade pairs", error);
+    if (messageEl) {
+      messageEl.textContent = "Trade pairs save failed.";
     }
   }
+}
+
+async function saveLimits(panel) {
+  const form = panel.querySelector("#settings-form");
+  const messageEl = panel.querySelector("#settings-message");
+  if (!form) return;
+  const payload = {
+    budget_per_pair: Number(form.budgetPerPair.value),
+    max_drawdown: Number(form.maxDrawdown.value),
+    retention_days: Number(form.retentionDays.value),
+    training_interval: Number(form.trainingInterval.value),
+    execution_interval: Number(form.executionInterval.value),
+    circuit_breaker_seconds: Number(form.circuitBreakerSeconds.value),
+    stale_data_seconds: Number(form.staleDataSeconds.value),
+  };
+  try {
+    const resp = await fetch(SETTINGS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (resp.ok && data.success) {
+      await refreshSettingsPanel("Limits and circuit breakers saved.");
+    } else if (messageEl) {
+      messageEl.textContent = `Unable to save limits: ${data.error ?? data.message}`;
+    }
+  } catch (error) {
+    console.error("Failed to save limits", error);
+    if (messageEl) {
+      messageEl.textContent = "Limits save failed.";
+    }
+  }
+}
 
 async function updateMode(panel, mode) {
   const messageEl = panel.querySelector("#settings-message");
@@ -390,6 +459,7 @@ function renderTrainingControls(panel, training) {
 function attachSettingsHandlers(panel) {
   panel.querySelector("#save-api")?.addEventListener("click", () => saveApiCredentials(panel));
   panel.querySelector("#save-pairs")?.addEventListener("click", () => saveTradePairs(panel));
+  panel.querySelector("#save-limits")?.addEventListener("click", () => saveLimits(panel));
   panel.querySelectorAll(".mode-button").forEach((button) => {
     button.addEventListener("click", () => updateMode(panel, button.dataset.mode));
   });

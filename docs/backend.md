@@ -4,12 +4,13 @@
 
 - `backend/config.py` loads and persists `AppConfig` from `system.db`, including mode (`training`/`execution`), enabled exchanges/pairs, API keys, and risk limits.
 - `persist_settings()` writes each field back to SQLite via `backend.db_system`, while `load_settings()` casts JSON and tuple fields back into the dataclass.
-- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the manager saves credentials, toggles enabled exchanges/pairs (via `_build_enabled_pair_map()` so every dropdown selection is normalized), cheats the mode switch, and logs every action for auditability. The handler also owns the `/ws/prices` stub response so the UI can poll without hitting missing endpoints.
+- Settings changes emitted by the frontend or CLI hit `backend.server.handle_settings_post()`; the handler now persists credentials, enabled exchanges/pairs, mode, budget/retention intervals, and circuit-breaker timing (`circuit_breaker_seconds`, `stale_data_seconds`) from one normalized payload.
 
 ## Exchange Integration
 
 - `backend/exchanges/base.py` defines the `ExchangeClient` interface (orderbook, balances, tickers, trades, execution).
 - `backend/exchange_manager.py` exposes `ExchangeManager.contexts()` to feed every enabled exchange into the training/execution loops, plus helpers such as `available_pairs()`, `balance_summary()`, and `recent_trades()` that normalize tickers, asset names, and trade payloads so the rest of the system stays vendor‑agnostic.
+- Pair activation is explicit: if an exchange has saved selections, only those pairs are trained; if it has no saved list yet, contexts fall back to balance-backed pairs for safe defaults.
 - Concrete clients such as `backend/exchanges/nestex.py` and `backend/exchanges/cexius.py` register themselves via `backend.api_client.register_exchange`, reuse the shared `normalize_pair()` helper, and throttle/compose requests according to each exchange’s documentation.
 
 ## Database Layer
@@ -35,12 +36,12 @@
 
 - `backend/session_manager.py` keeps the CLI scripts/frontends synchronized with the current mode. `create_session_context()`, `snapshot_session_state()`, and `apply_training_metrics()` touch the `sessions` table so analytics and execution share metadata.
 - `toggle_mode()` persists the desired mode/restricted pairs back into settings, and `track_mode_history()` streams recent session metadata for the dashboard.
-- The training manager uses `Forestη` to set `state`, `paused`, and `insights` snapshots that the frontend polls `/api/training` for.
+- The training manager surfaces `state`, `paused`, `pairs`, summaries, and insights that the frontend polls from `/api/training` and `/api/status`.
 
 ## Execution & Risk Control
 
-- `backend/execution.py` plans trades from the normalized orderbook data, respects risk evaluations, and logs every decision; actual order placement remains optional unless execution mode is active.
-- `backend/risk.py` and `backend.circuit_breakers.py` vertically slice the stop-loss, drawdown, and stale data rules. `evaluate_risk()` returns a boolean so `execution.wake_execution_loop()` can skip blocked pairs.
+- `backend/execution.py` plans trades from normalized orderbooks, applies risk checks, and activates per-pair circuit breakers with configurable duration.
+- `backend/risk.py` and `backend.circuit_breakers.py` enforce stale-data and budget checks. `evaluate_risk()` returns a boolean so `execution.wake_execution_loop()` can skip blocked pairs.
 - Training mode can stay active while execution is paused: `TrainingManager._run()` checks `config.mode` and only runs when `training` is selected, so toggling execution doesn’t halt analytics.
 
 ## Auditability
@@ -51,5 +52,5 @@
 
 ## Quick usage notes
 - Run `docker compose up --build` to rebuild the app, `docker compose logs --tail 20` to inspect startup, and `docker compose down` when finished; the Compose stack mounts `/app/data` for persistent `system.db`/`trading.db`.
-- Settings available via `/api/settings` include exchange credentials, enabled exchanges, enabled pairs, and mode; the dashboard polls `/api/status`/`/api/training` to stay in sync.
+- Settings available via `/api/settings` include exchange credentials, enabled exchanges/pairs, mode, intervals, and circuit-breaker/risk timing controls; the dashboard polls `/api/status`/`/api/training` to stay in sync.
 - Training stays active whenever any exchange has credentials; toggle execution/training mode (and pause/resume) from the UI, while the audit log tracks changes for later review.

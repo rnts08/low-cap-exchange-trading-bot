@@ -26,14 +26,21 @@ def plan_trade(client: ExchangeClient, pair: str, quantity: float, side: str, pr
     log_action("plan_trade", trade_plan)
 
 
-def wake_execution_loop(client: ExchangeClient, pairs: Iterable[str], budget_per_pair: float) -> None:
+def wake_execution_loop(
+    client: ExchangeClient,
+    pairs: Iterable[str],
+    budget_per_pair: float,
+    *,
+    stale_data_seconds: int = 30,
+    circuit_breaker_seconds: int = 60,
+) -> None:
     """Walk through pairs and execute trades respecting risk rules."""
     for pair in pairs:
         if is_blocked(pair):
             log_action("execution_blocked", {"pair": pair, "reason": "circuit_breaker"})
             continue
-        if not evaluate_risk(pair, budget_per_pair):
-            apply_circuit_breakers(pair)
+        if not evaluate_risk(pair, budget_per_pair, stale_data_seconds=stale_data_seconds):
+            apply_circuit_breakers(pair, duration_seconds=circuit_breaker_seconds)
             log_action("execution_blocked", {"pair": pair, "reason": "risk"})
             continue
         trade_plan = plan_trade(client, pair, quantity=budget_per_pair / 10, side="buy", price=1.0)
