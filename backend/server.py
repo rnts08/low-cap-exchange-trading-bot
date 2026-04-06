@@ -6,7 +6,7 @@ import mimetypes
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
 from backend.api_client import available_exchanges, normalize_exchange_name
 from backend.exchanges import cexius, nestex  # noqa: F401 to register exchange clients
@@ -18,6 +18,7 @@ from backend.migrations import run_migrations
 from backend.session_manager import track_mode_history
 from backend.exchange_manager import ExchangeManager
 from backend.training_manager import TrainingManager
+from backend.pair_utils import normalize_pair
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 TRAINING_MANAGER = TrainingManager()
@@ -71,6 +72,31 @@ def _collect_job_statuses() -> List[Dict[str, Any]]:
     return statuses
 
 
+def _build_enabled_pair_map(
+    raw_pairs: List[str],
+    selected_exchanges: Iterable[str],
+    available_ids: set[str],
+) -> Dict[str, List[str]]:
+    """Normalize the user-selected pairs for each exchange."""
+    pairs_map: Dict[str, List[str]] = {}
+    for token in raw_pairs or []:
+        if not isinstance(token, str) or ":" not in token:
+            continue
+        raw_exchange, raw_pair = token.split(":", 1)
+        exchange = normalize_exchange_name(raw_exchange)
+        pair = normalize_pair(raw_pair)
+        if not exchange or not pair or exchange not in available_ids:
+            continue
+        bucket = pairs_map.setdefault(exchange, [])
+        if pair not in bucket:
+            bucket.append(pair)
+    target_exchanges = {entry for entry in (selected_exchanges or ()) if entry in available_ids}
+    target_exchanges.update(pairs_map.keys())
+    for exchange in target_exchanges:
+        pairs_map.setdefault(exchange, [])
+    return pairs_map
+
+
 def _response_payload() -> Dict[str, Any]:
     conn = get_trading_connection()
     cursor = conn.cursor()
@@ -91,9 +117,21 @@ def _response_payload() -> Dict[str, Any]:
     sys_conn.close()
     config = load_settings()
     manager = ExchangeManager(config)
-    balance_summary = manager.balance_summary()
-    available_pairs = manager.available_pairs()
-    recent_trades = manager.recent_trades(limit_per_exchange=12)
+    try:
+        balance_summary = manager.balance_summary()
+    except Exception as exc:  # pragma: no cover
+        log_action("exchange_balance_summary_failure", {"error": str(exc)})
+        balance_summary = {}
+    try:
+        available_pairs = manager.available_pairs()
+    except Exception as exc:  # pragma: no cover
+        log_action("exchange_available_pairs_failure", {"error": str(exc)})
+        available_pairs = []
+    try:
+        recent_trades = manager.recent_trades(limit_per_exchange=12)
+    except Exception as exc:  # pragma: no cover
+        log_action("exchange_recent_trades_failure", {"error": str(exc)})
+        recent_trades = []
     payload = {
         "mode": config.mode,
         "balances": balance_summary,
@@ -131,8 +169,12 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/training"):
             self.handle_training_status()
             return
-        if self.path == "/ws/prices":
-            _json_response(self, {"success": False, "message": "WebSocket stream unavailable. Pull /api/status instead."}, status=200)
+        if self.path.startswith("/ws/prices"):
+            _json_response(
+                self,
+                {"success": False, "message": "WebSocket stream unavailable. Pull /api/status instead."},
+                status=200,
+            )
             return
         if self.path == "/api/tickers":
             self.handle_tickers()
@@ -206,6 +248,7 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
                 updated[f"{exchange}_api_secret"] = True
             if creds:
                 config.exchange_credentials[exchange] = creds
+        selected_exchanges = tuple(config.enabled_exchanges)
         if "enabled_exchanges" in payload and isinstance(payload["enabled_exchanges"], list):
             ext: List[str] = []
             for raw_name in payload["enabled_exchanges"]:
@@ -213,25 +256,28 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
                 if normalized and normalized in available_ids:
                     ext.append(normalized)
             config.enabled_exchanges = tuple(ext)
+            selected_exchanges = tuple(ext)
             updated["enabled_exchanges"] = len(ext)
         if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):
-            pairs_map: Dict[str, List[str]] = {}
-            for token in payload["enabled_pairs"]:
-                if not isinstance(token, str) or ":" not in token:
-                    continue
-                exchange, pair = token.split(":", 1)
-                if pair:
-                    pairs_map.setdefault(exchange, []).append(pair)
-            for exchange, pair_list in pairs_map.items():
-                config.enabled_pairs = {**config.enabled_pairs, exchange: tuple(pair_list)}
-            updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
+            pairs_map = _build_enabled_pair_map(payload["enabled_pairs"], selected_exchanges, available_ids)
+            if pairs_map:
+                merged = {**config.enabled_pairs}
+                for exchange, pair_list in pairs_map.items():
+                    merged[exchange] = tuple(pair_list)
+                config.enabled_pairs = merged
+                updated["enabled_pairs"] = sum(len(v) for v in pairs_map.values())
         if "mode" in payload and payload["mode"] in ("training", "execution"):
             config.mode = payload["mode"]
             updated["mode"] = config.mode
         persist_settings(config)
         log_action("settings_update", {"updated": updated})
         manager = ExchangeManager(config)
-        _json_response(self, {"success": True, "available_pairs": manager.available_pairs()})
+        try:
+            refreshed_pairs = manager.available_pairs()
+        except Exception as exc:  # pragma: no cover
+            log_action("settings_available_pairs_failure", {"error": str(exc)})
+            refreshed_pairs = []
+        _json_response(self, {"success": True, "available_pairs": refreshed_pairs})
 
     def handle_training_status(self) -> None:
         _json_response(self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()})

@@ -6,7 +6,7 @@ from urllib.request import urlopen
 import pytest
 
 from backend.config import AppConfig
-from backend.server import TradingStatusHandler
+from backend.server import TradingStatusHandler, _build_enabled_pair_map
 
 
 class DummyManager:
@@ -87,3 +87,17 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
     finally:
         server.shutdown()
         thread.join()
+
+
+def test_build_enabled_pair_map_normalizes_pairs():
+    raw_pairs = ["Nestex:btc/usdt", "nestex:ETH_USDT", "KlingEx:SOL-USDT", "unknown:FOO"]
+    result = _build_enabled_pair_map(raw_pairs, ["nestex", "klingex"], {"nestex", "klingex"})
+    assert result["nestex"] == ["BTC/USDT", "ETH/USDT"]
+    assert result["klingex"] == ["SOL/USDT"]
+    assert "unknown" not in result
+
+
+def test_build_enabled_pair_map_respects_selected_exchanges():
+    result = _build_enabled_pair_map([], ["nestex", "cexius"], {"nestex", "cexius"})
+    assert "nestex" in result and result["nestex"] == []
+    assert "cexius" in result

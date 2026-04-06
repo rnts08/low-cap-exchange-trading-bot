@@ -89,3 +89,22 @@ def test_pairs_from_balances_respects_existing_and_prefers_positive(monkeypatch)
     client = DummyClient(balances=balances, tickers=tickers)
     additions = _pairs_from_balances(client, ("ADA/USDT",))
     assert additions == ["BTC/USDT"]
+
+
+def test_contexts_handles_hydration_failure(monkeypatch):
+    config = AppConfig(
+        enabled_exchanges=("test",),
+        exchange_credentials={"test": {"api_key": "abc"}},
+        enabled_pairs={"test": ()},
+    )
+    client = DummyClient()
+    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    def raise_error(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("backend.exchange_manager.hydrate_pairs_from_market", raise_error)
+    monkeypatch.setattr("backend.exchange_manager.log_action", lambda *args, **kwargs: None)
+    manager = ExchangeManager(config)
+    contexts = list(manager.contexts())
+    assert len(contexts) == 1
+    assert contexts[0].pairs == ()

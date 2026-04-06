@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, Tuple, List, Any
 
 from backend.api_client import get_exchange_client
+from backend.audit import log_action
 from backend.config import AppConfig
 from backend.pair_utils import hydrate_pairs_from_market, pairs_for_exchange, normalize_pair
 from backend.exchanges.base import ExchangeClient
@@ -88,19 +89,27 @@ class ExchangeManager:
 
     def contexts(self) -> Iterable[ExchangeContext]:
         for name in self.config.enabled_exchanges:
-            creds = self.config.exchange_credentials.get(name, {})
-            if not creds:
+            raw_creds = self.config.exchange_credentials.get(name) or {}
+            if not raw_creds or not any(value for value in raw_creds.values()):
                 continue
+            creds = dict(raw_creds)
             try:
                 client = get_exchange_client(name, creds)
             except ValueError:
                 continue
             pairs = pairs_for_exchange(self.config, name)
             if not pairs:
-                pairs = tuple(
-                    hydrate_pairs_from_market(self.config, name, client) or ()
-                )
-            extras = _pairs_from_balances(client, pairs)
+                try:
+                    raw_pairs = hydrate_pairs_from_market(self.config, name, client)
+                except Exception as exc:  # pragma: no cover
+                    log_action("pair_hydration_failure", {"exchange": name, "error": str(exc)})
+                    raw_pairs = ()
+                pairs = tuple(raw_pairs or ())
+            try:
+                extras = _pairs_from_balances(client, pairs)
+            except Exception as exc:  # pragma: no cover
+                log_action("balance_pair_enrichment_failure", {"exchange": name, "error": str(exc)})
+                extras = []
             if extras:
                 merged: List[str] = list(pairs or ())
                 for candidate in extras:
@@ -158,7 +167,8 @@ def _pairs_from_balances(client: ExchangeClient, existing: Tuple[str, ...]) -> L
     additions: List[str] = []
     try:
         balances = client.fetch_balances()
-    except Exception:
+    except Exception as exc:
+        log_action("balance_fetch_failure", {"error": str(exc)})
         return additions
     positive_assets = [
         asset.upper()
@@ -169,7 +179,8 @@ def _pairs_from_balances(client: ExchangeClient, existing: Tuple[str, ...]) -> L
         return additions
     try:
         tickers = client.fetch_tickers()
-    except Exception:
+    except Exception as exc:
+        log_action("ticker_fetch_failure", {"error": str(exc)})
         return additions
     mapping: Dict[str, List[str]] = {}
     for ticker in tickers:
