@@ -66,6 +66,17 @@ function summarizePairs(pairs) {
   return `${flat.length} tracked (${preview}${more})`;
 }
 
+function normalizeSupportedExchanges(raw = []) {
+  return (raw || []).map((entry) => {
+    if (typeof entry === "string") {
+      return { id: entry, label: entry };
+    }
+    const id = entry?.id || entry?.value || entry;
+    const label = entry?.label || entry?.name || id;
+    return { id, label };
+  });
+}
+
 function getExchangeLabel(status, exchangeId) {
   const supported = normalizeSupportedExchanges(status?.settings?.supported_exchanges || []);
   const descriptor = supported.find((entry) => entry.id === exchangeId);
