@@ -87,4 +87,8 @@ class CexiusClient(ExchangeClient):
         return resp.json()
 
 
-register_exchange("cexius", lambda credentials: CexiusClient(api_key=credentials.get("api_key", "")))
+register_exchange(
+    "cexius",
+    lambda credentials: CexiusClient(api_key=credentials.get("api_key", "")),
+    display_name="Cexius",
+)

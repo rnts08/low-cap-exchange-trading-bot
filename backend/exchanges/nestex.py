@@ -122,7 +122,11 @@ class NestexClient(ExchangeClient):
         return pair.replace("/", "_").upper()
 
 
-register_exchange("nestex", lambda credentials: NestexClient(
-    api_key=credentials.get("api_key", ""),
-    api_secret=credentials.get("api_secret", ""),
-))
+register_exchange(
+    "nestex",
+    lambda credentials: NestexClient(
+        api_key=credentials.get("api_key", ""),
+        api_secret=credentials.get("api_secret", ""),
+    ),
+    display_name="Nestex",
+)

@@ -2,8 +2,8 @@
 > Snapshot generated on 2026-04-06
 
 ## Status
-- Application already captures training/execution lifecycle, exchange abstractions, and dashboards but previously only surfaced minimal status; the dashboard now exposes mode control, sparkline trend charts, per-job pair summaries, and insight-friendly legends so data noise is reduced and training progress is easier to gauge.
-- Current focus has shifted toward 1) finishing multi-exchange ingestion / exchange plugin coverage, 2) wiring up the algorithm registry into the training loop, and 3) keeping documentation/tests aligned with these additions.
+- Application already captures training/execution lifecycle, exchange abstractions, and dashboards; the UI now surfaces mode control, sparklines, insight-friendly summaries, algorithm scorecards, and per-job pair metadata so the training pipeline is easier to monitor.
+- Multi-exchange registration now delivers metadata descriptors to the settings panel, while the training manager records per-algorithm scores via `AlgorithmEvaluator` before publishing scores in the dashboard and logging higher-performing pairs.
 
 ## Decisions & Context
 - Base configuration lives in `backend/config.py` with persistent settings for credentials, enabled exchanges, and per-exchange pair limits. Training requires at least one exchange with `api_key`, otherwise it waits for credentials.
@@ -19,9 +19,9 @@
 - **DB safety**: tests should not mutate the production databases (`data/system.db`, `data/trading.db`).
 
 ## Tasks Remaining
-1. Finish polishing multi-exchange ingestion: expand the Nestex exchange plugin per `Private API Document v1.1.pdf`, ensure the normalized client handles all ticker/ledger shapes, and keep Cexius (and future providers) aligned via `api_client` registration.
-2. Wire the richer algorithm registry into a persistent training evaluator that records pair/algorithm metrics, surfaces fit statistics, and eventually feeds execution controls once the model tuning converges.
-3. Update `docs/backend.md`/`docs/usage.md` to describe the dashboard charts, training toggles, exchange configuration flow, and testing regimen so future contributors can pick up where this sprint ends.
+1. Finish documenting the expanded exchange onboarding + dashboard charts (update `docs/backend.md`/`docs/usage.md` and README sections).
+2. Grow the algorithm catalog in `docs/algorithm_plan.md` / `ALGORITHMS.md` so testing, scoring, and future execution knobs have clear specification.
+3. Continue iterating on exchange plugin coverage and training resilience (especially around rate limits and multi-exchange pair synchronization) so the system can collect data reliably in production.
 
 ## Next Steps for the Next Agent
 1. Continue filling `docs/algorithm_plan.md`/`ALGO_NOTES.md` into code by recording how each strategy interacts with snapshots/trades and what diagnostics should accompany every insight.

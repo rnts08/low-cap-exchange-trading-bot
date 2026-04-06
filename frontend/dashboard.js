@@ -334,6 +334,31 @@ function renderAnalyticsSummary(target, status) {
   `;
 }
 
+function renderAlgorithmScores(target, status) {
+  if (!target) return;
+  const scoreboard = status?.training?.algorithm_scores || {};
+  const entries = Object.entries(scoreboard)
+    .sort(([, first], [, second]) => (second.score || 0) - (first.score || 0))
+    .slice(0, 5)
+    .map(
+      ([pair, info]) => `
+        <li>
+          <strong>${pair}</strong>
+          <span class="audit-detail-row">
+            ${info.algorithm} · ${formatDecimal(info.score)}
+          </span>
+        </li>
+      `,
+    )
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Algorithm scoreboard</h3>
+      <ul class="analytics-list">${entries || "<li>No algorithm scores yet.</li>"}</ul>
+    </article>
+  `;
+}
+
 function renderPnLOverview(target, status) {
   if (!target) return;
   const trades = status?.recent_trades || [];
@@ -525,6 +550,7 @@ async function refreshDashboard() {
   const progressTarget = document.getElementById("training-progress");
   const analyticsTarget = document.getElementById("analytics-summary");
   const pnlTarget = document.getElementById("pnl-summary");
+  const scoreTarget = document.getElementById("algorithm-scores");
   const tradeTarget = document.getElementById("trade-history");
   const insightsTarget = document.getElementById("algorithm-insights");
   const jobTarget = document.getElementById("job-status");
@@ -537,10 +563,11 @@ async function refreshDashboard() {
   renderPortfolioChart(chartTarget, status);
   renderTrainingProgress(progressTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
+  renderAlgorithmScores(scoreTarget, status);
   renderPnLOverview(pnlTarget, status);
   renderTradeHistory(tradeTarget, status);
-  renderAlgorithmInsights(insightsTarget, status);
   renderJobStatus(jobTarget, status);
+  renderAlgorithmInsights(insightsTarget, status);
   renderAuditLog(auditTarget, status);
   const statusEl = document.getElementById("api-status");
   if (statusEl) {
@@ -570,10 +597,13 @@ export async function initializeDashboard() {
     </div>
     <div class="panel-grid">
       <div id="analytics-summary"></div>
+      <div id="algorithm-scores"></div>
+    </div>
+    <div class="panel-grid">
       <div id="job-status"></div>
+      <div id="algorithm-insights"></div>
     </div>
     <div id="trade-history"></div>
-    <div id="algorithm-insights"></div>
     <div id="audit-log" class="audit-log"></div>
   `;
   await refreshDashboard();

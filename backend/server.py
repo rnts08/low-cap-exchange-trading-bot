@@ -3,12 +3,13 @@
 import ast
 import json
 import mimetypes
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
 
-from backend.api_client import available_exchanges
-from backend.exchanges import nestex, cexius  # noqa: F401 to register exchange clients
+from backend.api_client import available_exchanges, normalize_exchange_name
+from backend.exchanges import cexius, nestex  # noqa: F401 to register exchange clients
 from backend.audit import fetch_recent_actions, log_action
 from backend.config import load_settings, persist_settings
 from backend.db_trading import get_trading_connection
@@ -109,7 +110,7 @@ def _response_payload() -> Dict[str, Any]:
             "exchange_credentials": config.exchange_credentials,
             "enabled_exchanges": list(config.enabled_exchanges),
             "enabled_pairs": {name: list(pairs) for name, pairs in config.enabled_pairs.items()},
-            "supported_exchanges": list(available_exchanges()),
+            "supported_exchanges": [asdict(entry) for entry in available_exchanges()],
         },
         "recent_sessions": list(track_mode_history())[:5],
         "training": TRAINING_MANAGER.status_snapshot(),
@@ -187,8 +188,15 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         payload = json.loads(body or "{}")
         config = load_settings()
         updated = {}
+        descriptors = available_exchanges()
+        available_ids = {entry.id for entry in descriptors}
         if "exchange" in payload and isinstance(payload["exchange"], str):
-            exchange = payload["exchange"]
+            exchange = normalize_exchange_name(payload["exchange"])
+            if not exchange or exchange not in available_ids:
+                exchange = None
+        else:
+            exchange = None
+        if exchange:
             creds = dict(config.exchange_credentials.get(exchange, {}))
             if "api_key" in payload:
                 creds["api_key"] = payload["api_key"]
@@ -199,7 +207,11 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             if creds:
                 config.exchange_credentials[exchange] = creds
         if "enabled_exchanges" in payload and isinstance(payload["enabled_exchanges"], list):
-            ext = [name for name in payload["enabled_exchanges"] if name in available_exchanges()]
+            ext: List[str] = []
+            for raw_name in payload["enabled_exchanges"]:
+                normalized = normalize_exchange_name(raw_name) if isinstance(raw_name, str) else None
+                if normalized and normalized in available_ids:
+                    ext.append(normalized)
             config.enabled_exchanges = tuple(ext)
             updated["enabled_exchanges"] = len(ext)
         if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):

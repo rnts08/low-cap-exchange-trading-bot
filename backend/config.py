@@ -7,6 +7,7 @@ import json
 
 from backend.audit import log_action
 from backend.db_system import get_system_connection
+from backend.api_client import normalize_exchange_name
 
 
 @dataclass
@@ -45,9 +46,12 @@ def persist_settings(config: AppConfig) -> None:
     conn = get_system_connection()
     cursor = conn.cursor()
     for field in config.__dataclass_fields__:
+        value = getattr(config, field)
+        if field == "enabled_exchanges":
+            value = _sanitize_enabled_exchanges(value)
         cursor.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (field, json.dumps(getattr(config, field))),
+            (field, json.dumps(value)),
         )
     conn.commit()
     conn.close()
@@ -66,7 +70,7 @@ def _cast_value(key: str, raw_value: str) -> Any:
     if key == "enabled_pairs" and isinstance(parsed, list):
         return {"nestex": tuple(parsed)}
     if key == "enabled_exchanges" and isinstance(parsed, list):
-        return tuple(parsed)
+        return _sanitize_enabled_exchanges(parsed)
     if key == "exchange_credentials" and isinstance(parsed, dict):
         return {name: dict(vals) for name, vals in parsed.items()}
     if field_type == bool:
@@ -76,3 +80,12 @@ def _cast_value(key: str, raw_value: str) -> Any:
     if field_type == float:
         return float(parsed)
     return parsed
+
+
+def _sanitize_enabled_exchanges(value: Iterable[str] | None) -> Tuple[str, ...]:
+    if not value:
+        return ("nestex",)
+    normalized = tuple(
+        filter(None, (normalize_exchange_name(item) for item in value if isinstance(item, str)))
+    )
+    return normalized or ("nestex",)

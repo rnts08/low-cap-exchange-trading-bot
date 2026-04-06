@@ -5,6 +5,7 @@ import time
 from typing import Iterable, Optional, Dict, List, Any, Tuple
 
 from backend.algorithms.registry import get_algorithms, Algorithm
+from backend.algorithm_evaluator import AlgorithmEvaluator
 from backend.audit import log_action
 from backend.config import load_settings
 from backend.data_collector import collect_tick
@@ -27,6 +28,7 @@ class TrainingManager:
         self._insights: List[Dict[str, Any]] = []
         self._algorithms: List[Algorithm] = get_algorithms()
         self._context_pairs: Dict[str, Tuple[str, ...]] = {}
+        self._evaluator = AlgorithmEvaluator()
 
     def start(self) -> None:
         if not self._thread.is_alive():
@@ -59,6 +61,7 @@ class TrainingManager:
             "session_id": self._session_id,
             "pairs": self._context_pairs,
             "insights": self._insights,
+            "algorithm_scores": self._evaluator.best_summary(),
         }
 
     def _run(self) -> None:
@@ -111,13 +114,15 @@ class TrainingManager:
         context = {"exchange": exchange, "pair": pair, "snapshot": snapshot, "trades": trades}
         for algorithm in self._algorithms:
             result = algorithm.analyze(context)
-            if result:
-                insight = {
-                    "exchange": exchange,
-                    "pair": pair,
-                    "algorithm": algorithm.name,
-                    "result": result,
-                    "timestamp": time.time(),
-                }
-                self._insights.append(insight)
+            if not result:
+                continue
+            score = self._evaluator.evaluate(pair, algorithm.name, result)
+            insight = {
+                "exchange": exchange,
+                "pair": pair,
+                "algorithm": algorithm.name,
+                "result": {**result, "score": score},
+                "timestamp": time.time(),
+            }
+            self._insights.append(insight)
         self._insights = self._insights[-16:]

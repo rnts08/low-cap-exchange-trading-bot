@@ -23,6 +23,17 @@ function flattenEnabledPairs(enabledPairs) {
   );
 }
 
+function normalizeSupportedExchanges(raw = []) {
+  return (raw || []).map((entry) => {
+    if (typeof entry === "string") {
+      return { id: entry, label: entry };
+    }
+    const id = entry?.id || entry?.value || entry;
+    const label = entry?.label || entry?.name || id;
+    return { id, label };
+  });
+}
+
 function buildPairsList(target, pairs = [], selected = []) {
   const selectedSet = new Set(selected || []);
   if (!pairs.length) {
@@ -98,10 +109,10 @@ function renderExchangeSelectors(target, supported = [], enabled = []) {
     <div class="exchange-grid">
       ${supported
         .map(
-          (name) => `
+          ({ id, label }) => `
             <label>
-              <input type="checkbox" name="exchange" value="${name}" ${enabledSet.has(name) ? "checked" : ""} />
-              ${name}
+              <input type="checkbox" name="exchange" value="${id}" ${enabledSet.has(id) ? "checked" : ""} />
+              ${label}
             </label>
           `,
         )
@@ -115,10 +126,10 @@ function renderSettingsForm(target, status, message = "") {
   const settings = status?.settings || {};
   const availablePairs = status?.available_pairs || [];
   const selectedPairs = deriveDefaultPairs(status);
-  const supportedExchanges = settings.supported_exchanges || [];
+  const supportedExchanges = normalizeSupportedExchanges(settings.supported_exchanges || []);
   const enabledExchanges = settings.enabled_exchanges || [];
   const primaryExchange =
-    enabledExchanges[0] || supportedExchanges[0] || "";
+    enabledExchanges[0] || supportedExchanges[0]?.id || "";
   const primaryCreds =
     (settings.exchange_credentials || {})[primaryExchange] || {};
   const mode = status?.mode || "training";
@@ -127,15 +138,15 @@ function renderSettingsForm(target, status, message = "") {
     <form id="settings-form">
       <div class="form-grid">
         <label>Exchange
-          <select id="exchange-selector" name="exchange">
+            <select id="exchange-selector" name="exchange">
             ${
               supportedExchanges.length
                 ? supportedExchanges
                     .map(
-                      (exchange) => `
-                        <option value="${exchange}" ${
-                        primaryExchange === exchange ? "selected" : ""
-                      }>${exchange}</option>
+                      ({ id, label }) => `
+                        <option value="${id}" ${
+                        primaryExchange === id ? "selected" : ""
+                      }>${label}</option>
                       `,
                     )
                     .join("")
