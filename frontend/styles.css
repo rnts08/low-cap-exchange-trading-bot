@@ -95,25 +95,75 @@ section {
 
 .pairs-actions button,
 .form-actions button {
-  background: #1d4fdc;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(120deg, #1d4fdc, #2563eb);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   color: #f8fafc;
   padding: 0.35rem 0.85rem;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s ease, border 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .pairs-actions button:hover,
 .form-actions button:hover {
-  background: #1d4fdc;
-  border-color: #2563eb;
+  box-shadow: 0 0 10px rgba(37, 99, 235, 0.6);
+  transform: translateY(-1px);
 }
 
 .pairs-actions button:focus-visible,
 .form-actions button:focus-visible {
   outline: 2px solid #9de5b4;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mode-card .mode-row {
+  display: flex;
+}
+
+.mode-card button {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(37, 99, 235, 0.4);
+  color: #f1f5f9;
+  padding: 0.4rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.mode-card button:hover:not([disabled]) {
+  background: rgba(37, 99, 235, 0.25);
+  border-color: #60a5fa;
+}
+
+.mode-card button[disabled] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.chart-card {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sparkline {
+  width: 100%;
+  height: 80px;
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: #facc15;
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 
 .mode-section {

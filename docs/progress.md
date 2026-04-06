@@ -2,8 +2,8 @@
 > Snapshot generated on 2026-04-06
 
 ## Status
-- Application already captures training/execution lifecycle, exchange abstractions, and dashboards but several UX/backend gaps remain (settings panel, WebSocket stub, multi-exchange handling, algorithm evaluation, documentation).
-- Current focus is: 1) stabilize configuration + training control flows, 2) normalize exchange data + implement richer algorithm evaluation, 3) add supporting docs/tests so the next agent can continue.
+- Application already captures training/execution lifecycle, exchange abstractions, and dashboards but previously only surfaced minimal status; the dashboard now exposes mode control, sparkline trend charts, per-job pair summaries, and insight-friendly legends so data noise is reduced and training progress is easier to gauge.
+- Current focus has shifted toward 1) finishing multi-exchange ingestion / exchange plugin coverage, 2) wiring up the algorithm registry into the training loop, and 3) keeping documentation/tests aligned with these additions.
 
 ## Decisions & Context
 - Base configuration lives in `backend/config.py` with persistent settings for credentials, enabled exchanges, and per-exchange pair limits. Training requires at least one exchange with `api_key`, otherwise it waits for credentials.
@@ -19,12 +19,11 @@
 - **DB safety**: tests should not mutate the production databases (`data/system.db`, `data/trading.db`).
 
 ## Tasks Remaining
-1. Harden `/ws/prices`, settings controls, and UI to reflect training progress, pair selection, exchange lists, and analytics visuals so users can monitor data collection without noise.
-2. Expand the Nestex exchange plugin using `Private API Document v1.1.pdf` and craft a companion Cexius client so the normalized manager can ingest multiple exchange feeds in a common format.
-3. Plan and implement a suite of algorithms (market making, momentum, mean reversion, grid, volume spike) plus an evaluator that compares ghosted predictions to realized data and surfaces metrics to the dashboard.
-4. Add durable documentation for the above (`docs/backend.md`, `docs/usage.md`, `docs/algorithm_plan.md`) and keep the README/TODO synced, then add unit + e2e coverage for the exchange abstraction + algorithm evaluator.
+1. Finish polishing multi-exchange ingestion: expand the Nestex exchange plugin per `Private API Document v1.1.pdf`, ensure the normalized client handles all ticker/ledger shapes, and keep Cexius (and future providers) aligned via `api_client` registration.
+2. Wire the richer algorithm registry into a persistent training evaluator that records pair/algorithm metrics, surfaces fit statistics, and eventually feeds execution controls once the model tuning converges.
+3. Update `docs/backend.md`/`docs/usage.md` to describe the dashboard charts, training toggles, exchange configuration flow, and testing regimen so future contributors can pick up where this sprint ends.
 
 ## Next Steps for the Next Agent
-1. Fill out `docs/algorithm_plan.md` (see `ALGORITHMS.md` and `ALGO_NOTES.md`) to describe how each strategy will compute signals, which metrics will be recorded, and how to score accuracy against historical data.
-2. Extend the training loop to consult the new algorithm evaluator, recording candidate pair/algorithm wins for the dashboard (status/insights sections already expect structured data).
-3. Continue landing frontend polish: color-coded pair selectors, richer analytics charts (balance history, P&L, algorithm fit), and a transferable training/execution toggle with session persistence.
+1. Continue filling `docs/algorithm_plan.md`/`ALGO_NOTES.md` into code by recording how each strategy interacts with snapshots/trades and what diagnostics should accompany every insight.
+2. Expand the training engine so every exchange context records per-algorithm signals (and eventually performance scores) and keep the dashboard’s analytics summary and insights list in sync with those metrics.
+3. Keep refining the dashboard (especially the pair selector and multi-exchange controls) so the mode toggle, cross-exchange balances, and PnL visuals remain informative while data collection happens in the background.

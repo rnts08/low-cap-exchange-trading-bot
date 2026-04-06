@@ -1,5 +1,7 @@
 const STATUS_API = "/api/status";
 const POLL_INTERVAL = 8000;
+const SPARKLINE_WIDTH = 160;
+const SPARKLINE_HEIGHT = 60;
 
 function formatDecimal(value) {
   const numeric = Number(value);
@@ -7,6 +9,156 @@ function formatDecimal(value) {
     return numeric.toFixed(8);
   }
   return value ?? "--";
+}
+
+function buildSparkline(values, width = SPARKLINE_WIDTH, height = SPARKLINE_HEIGHT) {
+  if (!values || values.length < 2) {
+    return "";
+  }
+  const clean = values.filter((num) => Number.isFinite(num));
+  if (clean.length < 2) {
+    return "";
+  }
+  const min = Math.min(...clean);
+  const max = Math.max(...clean);
+  const range = Math.max(max - min, 1e-6);
+  const step = width / Math.max(clean.length - 1, 1);
+  const points = clean
+    .map((value, idx) => {
+      const x = idx * step;
+      const y = height - ((value - min) / range) * height;
+      return `${x},${y}`;
+    })
+    .join(" ");
+  return `
+    <svg
+      class="sparkline"
+      viewBox="0 0 ${width} ${height}"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="sparkline"
+    >
+      <polyline points="${points}" />
+    </svg>
+  `;
+}
+
+function flattenPairMetadata(pairs) {
+  if (!pairs) {
+    return [];
+  }
+  if (Array.isArray(pairs)) {
+    return pairs;
+  }
+  if (typeof pairs === "object") {
+    return Object.values(pairs).flat();
+  }
+  return [];
+}
+
+function summarizePairs(pairs) {
+  const flat = flattenPairMetadata(pairs);
+  if (!flat.length) {
+    return "none";
+  }
+  const preview = flat.slice(0, 4).join(", ");
+  const more = flat.length > 4 ? ` +${flat.length - 4} more` : "";
+  return `${flat.length} tracked (${preview}${more})`;
+}
+
+function summarizeInsight(result) {
+  if (!result) {
+    return "<em>waiting for insight</em>";
+  }
+  const parts = Object.entries(result)
+    .slice(0, 3)
+    .map(([key, value]) => {
+      if (Array.isArray(value)) {
+        return `${key}: ${value.length} items`;
+      }
+      if (typeof value === "object" && value) {
+        return `${key}: ${Object.keys(value).join(",")}`;
+      }
+      const numeric = Number.isFinite(Number(value)) ? Number(value).toFixed(4) : value;
+      return `${key}: ${numeric}`;
+    });
+  return parts.join(" · ");
+}
+
+async function handleDashboardTrainingToggle(paused) {
+  const action = paused ? "resume" : "pause";
+  try {
+    const resp = await fetch("/api/training", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.success) {
+      throw new Error(data.error ?? data.message ?? "training toggle failed");
+    }
+    await refreshDashboard();
+  } catch (error) {
+    console.error("Dashboard training toggle failed", error);
+  }
+}
+
+function renderModeControl(target, status) {
+  if (!target) return;
+  const mode = status?.mode ?? "training";
+  const training = status?.training || {};
+  const state = training?.state ?? "idle";
+  const paused = Boolean(training?.paused);
+  const disabled = state === "waiting_credentials" ? "disabled" : "";
+  target.innerHTML = `
+    <article class="stat-card mode-card">
+      <h3>Mode control</h3>
+      <p>Mode: <strong>${mode}</strong></p>
+      <p>Training loop: <strong>${state}</strong>${paused ? " (paused)" : ""}</p>
+      <p class="stat-note">${training?.last_error ? `Last error: ${training.last_error}` : "Training running normally."}</p>
+      <div class="mode-row">
+        <button id="dashboard-training-toggle" ${disabled}>
+          ${paused ? "Resume training" : "Pause training"}
+        </button>
+      </div>
+    </article>
+  `;
+  target.querySelector("#dashboard-training-toggle")?.addEventListener("click", () =>
+    handleDashboardTrainingToggle(paused),
+  );
+}
+
+function renderPerformanceCharts(target, status) {
+  if (!target) return;
+  const snapshots = status?.snapshots || [];
+  const midSeries = snapshots
+    .map((snapshot) => {
+      const book = snapshot.data || {};
+      const bids = book.bids || [];
+      const asks = book.asks || [];
+      if (!bids.length || !asks.length) {
+        return null;
+      }
+      const mid = (Number(bids[0].price) + Number(asks[0].price)) / 2;
+      return Number.isFinite(mid) ? mid : null;
+    })
+    .filter((value) => Number.isFinite(value));
+  const analytics = status?.analytics || [];
+  const slippageSeries = analytics
+    .filter((entry) => entry.metric === "avg_slippage")
+    .map((entry) => Number(entry.value));
+  const midChart = buildSparkline(midSeries);
+  const slipChart = buildSparkline(slippageSeries);
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Mid-price trend</h3>
+      ${midChart || "<p>No snapshots yet.</p>"}
+    </article>
+    <article class="stat-card chart-card">
+      <h3>Slippage history</h3>
+      ${slipChart || "<p>No slippage metrics yet.</p>"}
+    </article>
+  `;
 }
 
 async function fetchStatus() {
@@ -282,7 +434,7 @@ function renderAlgorithmInsights(target, status) {
       (insight) => `
         <li>
           <strong>${insight.algorithm}</strong> (${insight.exchange} - ${insight.pair})
-          <span class="audit-detail-row">${JSON.stringify(insight.result)}</span>
+          <span class="audit-detail-row">${summarizeInsight(insight.result)}</span>
         </li>
       `,
     )
@@ -310,7 +462,7 @@ function renderJobStatus(target, status) {
               <li>
                 <strong>${job.mode}</strong> (started ${new Date(job.started).toLocaleString()})
                 <p>Status: ${job.metadata.status || "idle"}</p>
-                <p>Pairs: ${job.metadata.pairs ? job.metadata.pairs.join(", ") : "---"}</p>
+                <p>Pairs: ${summarizePairs(job.metadata.pairs)}</p>
               </li>
             `,
           )
@@ -368,6 +520,8 @@ async function refreshDashboard() {
   const statusTarget = document.getElementById("status-grid");
   const exchangeTarget = document.getElementById("exchange-summary");
   const chartTarget = document.getElementById("portfolio-chart");
+  const modeTarget = document.getElementById("mode-control");
+  const performanceTarget = document.getElementById("performance-charts");
   const progressTarget = document.getElementById("training-progress");
   const analyticsTarget = document.getElementById("analytics-summary");
   const pnlTarget = document.getElementById("pnl-summary");
@@ -378,6 +532,8 @@ async function refreshDashboard() {
   renderBalanceSummary(summaryTarget, status);
   renderStatusGrid(statusTarget, status);
   renderExchangeSummary(exchangeTarget, status);
+  renderModeControl(modeTarget, status);
+  renderPerformanceCharts(performanceTarget, status);
   renderPortfolioChart(chartTarget, status);
   renderTrainingProgress(progressTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
@@ -398,7 +554,11 @@ export async function initializeDashboard() {
   dashboard.innerHTML = `
     <div class="panel-grid">
       <div id="balance-summary"></div>
+      <div id="mode-control"></div>
+    </div>
+    <div class="panel-grid">
       <div id="status-grid"></div>
+      <div id="performance-charts"></div>
     </div>
     <div class="panel-grid">
       <div id="exchange-summary"></div>
