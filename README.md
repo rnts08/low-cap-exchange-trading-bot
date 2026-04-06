@@ -10,19 +10,14 @@
 ## Local development with Docker
 
 1. Install Docker and Docker Compose (or use the Docker CLI with Compose support).
-2. Create a `.env` file (or export env vars) with your Nestex credentials:
-   ```env
-   NESTEX_API_KEY=your-key
-   NESTEX_API_SECRET=your-secret
-   ```
-3. Start the stack with persistent data:
+2. Start the stack with persistent data:
    ```bash
    docker compose up --build
    ```
-4. The backend server will listen on `http://localhost:8000` and serve both:
+3. The backend server will listen on `http://localhost:8000` and serve both:
    - `/` → the frontend dashboard (which polls `/api/status`).
    - `/api/status` → the lightweight HTTP API that reports snapshots, analytics, risk events, and audit logs.
-5. Internally the Nestex client hits both the public (`/api/cg/tickers`, `/api/cg/orderbook`) and private (`/api/v2/balances`, `/api/v2/trades`, `/api/v2/placelimitorder`, etc.) APIs so balances, orderbooks, and markets reflect the real exchange (see `docs/backend.md` for details).
+4. Internally the Nestex client hits both the public (`/api/cg/tickers`, `/api/cg/orderbook`) and private (`/api/v2/balances`, `/api/v2/trades`, `/api/v2/placelimitorder`, etc.) APIs so balances, orderbooks, and markets reflect the real exchange (see `docs/backend.md` for details).
    The service also registers additional exchange clients (Nestex and Cexius today) so the dashboard can normalize every balance, ticker, and trade without per-exchange branching. Training resumes automatically once any configured exchange has valid credentials; execution must still be enabled deliberately via the UI mode switch.
 
 ### Data persistence
@@ -44,6 +39,8 @@
 
 - The dashboard now surfaces background jobs, average slippage progress, and available markets, letting you verify that the Nestex client is polling the markets you care about.
 - Settings support entering API keys/secrets plus selecting which markets to include; the dashboard picks up those selections via the `/api/settings` endpoint and refreshes the status API automatically.
+- Settings now include dedicated controls for pair budget/drawdown limits, data retention, training/execution intervals, and circuit-breaker thresholds so risk controls can be adjusted from the UI without editing files.
+- Execution mode now has a live-order safety toggle; when disabled the backend still runs planning/risk checks but skips actual exchange order placement.
 - A lightweight `/ws/prices` request is now handled by the server with a placeholder JSON response so the frontend no longer logs repeated 404s; the dashboard keeps polling `/api/status` for data.
 - The dashboard now presents training cards, analytics bars, and P&L summaries so you can compare ghost trades with live fills, and the settings panel exposes exchange toggles plus a training/execution mode switch that flips the backend state.
 - Exchange coverage and pair insight cards now highlight which exchanges are active, the algorithms leading each pair, and provide an insight timeline sparkline so you can visually compare how every market is contributing to the training loop.

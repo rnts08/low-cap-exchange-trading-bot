@@ -1,10 +1,12 @@
 # Low-Cap Exchange Trade Bot
 
-Purpose: use nestex private api and common market maker algorithms to trade and exploit spread and price volatility to make money.
+Purpose: a multi-exchange and common algorithms training and trading tool that can model trades, perform arbitrage, exploit spread and price volatility to make money.
 
 The application should have two modes: 
     - Training: follow actual trades, compare to historical trades/orderbook, calculate fees and slippage then ghost trade and analyze - use common trading algorithms and make simulated trades and after a session compare to how the actual market moved via the collected ghost trade data. Compare it with historical data via continous backpressure testing then suggest changes to the algorithm to make the next training session more accurate. 
     - Execution: use configured balance/resources to perform actual trades using training data and algorithm parameters that have been tuned by analysis and training. Add warnings and circuit breakers to make sure the bot doesn't go crazy or makes incorrect trades for too long (stop loss etc).
+
+The application is using an exchange abstraction layer and can use multiple exchanges as pluggable modules that normalize data and actions for the application. Balances and trades and information can be shared. 
 
 When switchin between analytics and execution the applciation should continously keep data. The user should also be able to restrict execution mode to a certain amount or a set of trading pairs. 
 
