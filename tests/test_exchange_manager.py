@@ -91,6 +91,19 @@ def test_pairs_from_balances_respects_existing_and_prefers_positive(monkeypatch)
     assert additions == ["BTC/USDT"]
 
 
+def test_contexts_respects_selected_pairs(monkeypatch):
+    config = AppConfig(
+        enabled_exchanges=("test",),
+        exchange_credentials={"test": {"api_key": "abc"}},
+        enabled_pairs={"test": ("BTC/USDT",)},
+    )
+    client = DummyClient(balances={"ETH": 1}, tickers=[{"pair": "ETH/USDT"}])
+    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    manager = ExchangeManager(config)
+    contexts = list(manager.contexts())
+    assert contexts[0].pairs == ("BTC/USDT",)
+
+
 def test_contexts_handles_hydration_failure(monkeypatch):
     config = AppConfig(
         enabled_exchanges=("test",),

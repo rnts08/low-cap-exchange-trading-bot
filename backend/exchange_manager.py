@@ -105,11 +105,13 @@ class ExchangeManager:
                     log_action("pair_hydration_failure", {"exchange": name, "error": str(exc)})
                     raw_pairs = ()
                 pairs = tuple(raw_pairs or ())
-            try:
-                extras = _pairs_from_balances(client, pairs)
-            except Exception as exc:  # pragma: no cover
-                log_action("balance_pair_enrichment_failure", {"exchange": name, "error": str(exc)})
-                extras = []
+            extras: List[str] = []
+            if not pairs:
+                try:
+                    extras = _pairs_from_balances(client, pairs)
+                except Exception as exc:  # pragma: no cover
+                    log_action("balance_pair_enrichment_failure", {"exchange": name, "error": str(exc)})
+                    extras = []
             if extras:
                 merged: List[str] = list(pairs or ())
                 for candidate in extras:

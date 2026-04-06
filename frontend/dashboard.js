@@ -399,6 +399,30 @@ function renderTrainingProgress(target, status) {
   `;
 }
 
+function renderTrainingOutcome(target, status) {
+  if (!target) return;
+  const training = status?.training || {};
+  const pairs = training?.pairs || {};
+  const pairCount = Object.values(pairs || {}).reduce(
+    (acc, entry) => acc + ((entry || []).length || 0),
+    0,
+  );
+  const insights = training?.insights?.length || 0;
+  const lastCycle = training?.last_cycle
+    ? new Date(training.last_cycle).toLocaleTimeString()
+    : "not yet executed";
+  const errorNote = training?.last_error ? `Last error: ${training.last_error}` : "Training is tracking markets normally.";
+  target.innerHTML = `
+    <article class="stat-card">
+      <h3>Training outcome</h3>
+      <p>Tracked pairs: <strong>${pairCount}</strong></p>
+      <p>Insights generated: <strong>${insights}</strong></p>
+      <p>Last cycle: <strong>${lastCycle}</strong></p>
+      <p class="stat-note">${errorNote}</p>
+    </article>
+  `;
+}
+
 function renderAnalyticsSummary(target, status) {
   if (!target) return;
   const metrics = status?.analytics_summary || {};
@@ -653,6 +677,7 @@ async function refreshDashboard() {
   const modeTarget = document.getElementById("mode-control");
   const performanceTarget = document.getElementById("performance-charts");
   const progressTarget = document.getElementById("training-progress");
+  const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
   const pnlTarget = document.getElementById("pnl-summary");
   const scoreTarget = document.getElementById("algorithm-scores");
@@ -670,6 +695,7 @@ async function refreshDashboard() {
   renderPerformanceCharts(performanceTarget, status);
   renderPortfolioChart(chartTarget, status);
   renderTrainingProgress(progressTarget, status);
+  renderTrainingOutcome(trainingOutcomeTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
   renderAlgorithmScores(scoreTarget, status);
   renderPnLOverview(pnlTarget, status);
@@ -693,6 +719,14 @@ export async function initializeDashboard() {
       <div id="trade-history"></div>
     </div>
     <div class="panel-grid">
+      <div id="performance-charts"></div>
+      <div id="training-progress"></div>
+    </div>
+    <div class="panel-grid">
+      <div id="training-outcome"></div>
+      <div id="analytics-summary"></div>
+    </div>
+    <div class="panel-grid">
       <div id="exchange-coverage"></div>
       <div id="pair-insights"></div>
     </div>
@@ -701,23 +735,18 @@ export async function initializeDashboard() {
       <div id="status-grid"></div>
     </div>
     <div class="panel-grid">
-      <div id="performance-charts"></div>
       <div id="exchange-summary"></div>
+      <div id="pnl-summary"></div>
     </div>
     <div class="panel-grid">
-      <div id="portfolio-chart"></div>
+      <div id="algorithm-scores"></div>
       <div id="insight-timeline"></div>
     </div>
     <div class="panel-grid">
-      <div id="pnl-summary"></div>
-      <div id="training-progress"></div>
-    </div>
-    <div class="panel-grid">
-      <div id="analytics-summary"></div>
-      <div id="algorithm-scores"></div>
-    </div>
-    <div class="panel-grid">
+      <div id="portfolio-chart"></div>
       <div id="job-status"></div>
+    </div>
+    <div class="panel-grid">
       <div id="algorithm-insights"></div>
     </div>
     <div class="panel-grid full-width-row">
