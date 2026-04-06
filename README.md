@@ -1,4 +1,4 @@
-# Nestex Market Maker
+# Low-Cap Exchange Trade Bot
 
 ## Local development with Docker
 

@@ -1,4 +1,4 @@
-# Nestex Market Maker Trading Bot
+# Low-Cap Exchange Trade Bot
 
 Purpose: use nestex private api and common market maker algorithms to trade and exploit spread and price volatility to make money.
 
@@ -28,4 +28,3 @@ Settings: applcation settings, api key(s), market pair exceptions, application r
 - All features and functions should be covered by unit tests and e2e tests where applicable.
 - The repository should be structured for git, and no cache/bytecode/test-data should be commited to the repo.
 - Develop each feature one by one and make the function complete, then develop tests and run integration tests and commit to git one by one. 
-
