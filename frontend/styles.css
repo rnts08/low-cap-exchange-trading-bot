@@ -17,6 +17,41 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.top-nav {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.nav-button {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 0.35rem 0.85rem;
+  cursor: pointer;
+}
+
+.nav-button:hover {
+  border-color: rgba(96, 165, 250, 0.8);
+}
+
+.nav-button.active {
+  background: rgba(37, 99, 235, 0.45);
+  border-color: rgba(96, 165, 250, 0.95);
+}
+
+#api-status {
+  margin-left: auto;
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 0.9rem;
+}
+
+.hidden-page {
+  display: none !important;
 }
 
 main {
@@ -53,6 +88,144 @@ section {
   background: #1d2038;
   padding: 1rem;
   border-radius: 8px;
+}
+
+#balances-page {
+  margin: 1rem;
+}
+
+.balances-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.exchange-balance-card {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 10px;
+  padding: 0.8rem;
+  margin-bottom: 0.8rem;
+}
+
+.exchange-balance-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.exchange-balance-header h3 {
+  margin: 0;
+}
+
+.balance-token-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.55rem;
+}
+
+.balance-token-button {
+  background: rgba(30, 64, 175, 0.2);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 0.55rem 0.6rem;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.balance-token-button:hover {
+  border-color: rgba(147, 197, 253, 0.95);
+  background: rgba(37, 99, 235, 0.3);
+}
+
+.token-symbol {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.token-amount {
+  font-size: 0.85rem;
+  color: rgba(191, 219, 254, 0.95);
+}
+
+.coin-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+}
+
+.coin-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.7);
+}
+
+.coin-modal-card {
+  position: relative;
+  width: min(1150px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: #111b34;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  padding: 1rem;
+}
+
+.coin-modal-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  background: rgba(148, 163, 184, 0.25);
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  color: #f8fafc;
+  border-radius: 6px;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+}
+
+.coin-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.6rem;
+}
+
+.coin-detail-block {
+  border-radius: 10px;
+  padding: 0.7rem;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.coin-detail-block h3,
+.coin-detail-block h4 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.coin-pair-settings {
+  max-height: 230px;
+  overflow: auto;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.coin-pair-settings label {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
 }
 .pairs-container {
   max-height: 200px;

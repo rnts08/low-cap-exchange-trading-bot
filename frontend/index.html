@@ -10,13 +10,18 @@
   <div id="app">
     <header>
       <h1>Low-Cap Exchange Trade Bot</h1>
+      <nav class="top-nav" aria-label="Primary">
+        <button type="button" class="nav-button active" data-page="main">Dashboard</button>
+        <button type="button" class="nav-button" data-page="balances">Balances</button>
+      </nav>
       <div id="api-status"></div>
     </header>
-    <main>
+    <main id="main-page" class="app-page">
       <section id="dashboard"></section>
       <section id="trading-panel"></section>
       <section id="settings-panel"></section>
     </main>
+    <section id="balances-page" class="app-page hidden-page"></section>
   </div>
   <script type="module" src="app.js"></script>
 </body>

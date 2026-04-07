@@ -19,10 +19,15 @@
 - Includes a live-order safety toggle; keep it off to validate execution logic without placing real orders.
 - Provides a training/execution mode switch so you can pause the analytics loop when switching to real trades and resume once the algorithm is dialed in.
 
+## Balances Page
+- Adds a dedicated page that lists every token balance above `0.00000000` across enabled exchanges.
+- Each token opens a coin-focused modal with normalized exchange + token details, pair-level settings toggles, filtered algorithm summaries, ghost-vs-real trade comparisons, and recent coin analytics.
+- Coin settings save through `/api/settings` and only update the selected coin's related pairs for the selected exchange.
+
 ## Architecture
 - Built on vanilla HTML/CSS/JS.
 - `frontend/app.js` bootstraps the page, fetches backend endpoints, and wires widgets.
-- Modular scripts (`dashboard.js`, `trading_panel.js`, `settings_panel.js`) encapsulate rendering logic and state updates.
+- Modular scripts (`dashboard.js`, `trading_panel.js`, `settings_panel.js`, `balances_page.js`) encapsulate rendering logic and state updates.
 - `frontend/status_stream.js` opens `/ws/prices?stream=1` via SSE and falls back to `/api/status` polling, then broadcasts normalized status updates to dashboard/trading/settings modules.
 - Dashboard/trading views consume streamed status events first and use `http://localhost:8000/api/status` as fallback to surface balances, analytics, and recent audit actions from `backend/server.py`.
 - The dashboard also surfaces background job data, available market counts, and average slippage progress so you can see how the analytics pipelines are behaving.

@@ -4,6 +4,7 @@
 - **Multi-exchange normalization** – Nestex, Klingex, and Cexius share the same exchange registry/throttled clients so every balance, ticker, and trade appears in the same format.
 - **Training-first insights** – The dashboard receives `pair_summary`, `exchange_summary`, and `insight_history` along with analytics/slippage snapshots so you can compare algorithm fit, exchange coverage, and insight volume without extra APIs.
 - **Dashboard + controls** – Balanced graphs (slippage, mid-price, P&L), trading lists, exchange coverage, audit log, and training controls (pause/resume/mode switch) visualize ongoing cycles, while the settings panel lets you save API keys and pair selections per exchange.
+- **Coin-level balance drilldown** – A dedicated Balances page lists every positive token per exchange; clicking a token opens a modal with coin-scoped training insights, ghost-vs-real comparisons, recent trades, analytics, and pair-level settings.
 - **Pluggable algorithms + evaluator** – Strategies under `backend/algorithms/` emit normalized results, `AlgorithmEvaluator` scores them per pair, and training collects insights over every selected market to tune the next cycle.
 - **Safety + persistence** – Settings are persisted to `system.db`, training snapshots/analytics go to `trading.db`, and Docker compose with named volumes keeps data between restarts while the logs/changelog capture every update.
 
@@ -54,6 +55,7 @@
 - Recent trades now live beside the balance snapshot while the audit log stretches across the full width below the analytics blocks for better readability.
 - KlingEx joins Nestex and Cexius inside the normalized exchange registry so the dashboard can collect tickers, snapshots, and balances from every authenticated provider the same way; connection failures are logged and the service keeps running so training doesn't stop when KlingEx is temporarily unreachable.
 - Training now catches per-pair errors inside the background loop and emits `training_pair_error` actions so other pairs keep collecting data even if one pair fails temporarily.
+- The UI now includes a dedicated Balances page where each positive token is clickable for a coin-specific modal showing exchange+coin details, algorithm/training history, ghost-trade alignment, and pair-selection settings for that coin.
 
 ### Testing
 
