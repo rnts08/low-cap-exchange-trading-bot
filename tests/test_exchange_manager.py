@@ -39,7 +39,9 @@ def test_available_pairs_dedup_and_normalization(monkeypatch):
             {"pair": "BTC/USDT"},
         ],
     )
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     pairs = manager.available_pairs()
     assert pairs == [
@@ -52,23 +54,44 @@ def test_available_pairs_dedup_and_normalization(monkeypatch):
 
 def test_balance_summary_normalizes_asset_names(monkeypatch):
     config = make_config()
-    client = DummyClient(balances={"btc": "1.2345", "Eth": 2})
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    client = DummyClient(
+        balances={
+            "btc": {"available": "1.2345", "locked": 0},
+            "Eth": {"available": 2, "locked": 0},
+        }
+    )
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     summary = manager.balance_summary()
-    assert summary["test"]["BTC"] == pytest.approx(1.2345)
-    assert summary["test"]["ETH"] == pytest.approx(2)
+    assert summary["test"]["BTC"]["available"] == pytest.approx(1.2345)
+    assert summary["test"]["ETH"]["available"] == pytest.approx(2)
 
 
 def test_recent_trades_normalizes_prices_and_quantities(monkeypatch):
     config = make_config()
     client = DummyClient(
         trades=[
-            {"pair": "btc/usdt", "side": "Buy", "price": "1.5", "qty": "0.5", "timestamp": 123},
-            {"pair": "eth/usdt", "side": "sell", "amount": 0.2, "rate": "0.2", "timestamp": 124},
+            {
+                "pair": "btc/usdt",
+                "side": "Buy",
+                "price": "1.5",
+                "qty": "0.5",
+                "timestamp": 123,
+            },
+            {
+                "pair": "eth/usdt",
+                "side": "sell",
+                "amount": 0.2,
+                "rate": "0.2",
+                "timestamp": 124,
+            },
         ]
     )
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     trades = manager.recent_trades(limit_per_exchange=2)
     assert len(trades) == 2
@@ -98,7 +121,9 @@ def test_contexts_respects_selected_pairs(monkeypatch):
         enabled_pairs={"test": ("BTC/USDT",)},
     )
     client = DummyClient(balances={"ETH": 1}, tickers=[{"pair": "ETH/USDT"}])
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     contexts = list(manager.contexts())
     assert contexts[0].pairs == ("BTC/USDT",)
@@ -111,7 +136,9 @@ def test_contexts_explicit_empty_pairs_remain_inactive(monkeypatch):
         enabled_pairs={"test": ()},
     )
     client = DummyClient(balances={"BTC": 2}, tickers=[{"pair": "BTC/USDT"}])
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     contexts = list(manager.contexts())
     assert len(contexts) == 1
@@ -128,7 +155,9 @@ def test_contexts_defaults_to_balance_pairs_when_unconfigured(monkeypatch):
         balances={"btc": 1.25, "eth": 0},
         tickers=[{"pair": "BTC/USDT"}, {"pair": "ETH/USDT"}, {"pair": "ADA/USDT"}],
     )
-    monkeypatch.setattr("backend.exchange_manager.get_exchange_client", lambda name, creds: client)
+    monkeypatch.setattr(
+        "backend.exchange_manager.get_exchange_client", lambda name, creds: client
+    )
     manager = ExchangeManager(config)
     contexts = list(manager.contexts())
     assert contexts[0].pairs == ("BTC/USDT",)

@@ -139,6 +139,12 @@ section {
   gap: 0.18rem;
 }
 
+.locked-badge {
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+}
+
 .balance-token-button:hover {
   border-color: rgba(147, 197, 253, 0.95);
   background: rgba(37, 99, 235, 0.3);
@@ -176,6 +182,30 @@ section {
   border-radius: 12px;
   background: #111b34;
   border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.orderbook-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.orderbook-side h5 {
+  margin: 0 0 0.5rem 0;
+  color: #94a3b8;
+}
+
+.orderbook-side table {
+  font-size: 0.8rem;
+}
+
+.bid-row {
+  color: #4ade80;
+}
+
+.ask-row {
+  color: #f87171;
+}
   padding: 1rem;
 }
 

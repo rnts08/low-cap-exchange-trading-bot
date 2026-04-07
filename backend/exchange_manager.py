@@ -30,24 +30,44 @@ def _normalize_pair(pair: str | None) -> str | None:
     return normalize_pair(pair)
 
 
-def _normalize_balance_dict(balances: Dict[str, Any]) -> Dict[str, float]:
-    normalized: Dict[str, float] = {}
+def _normalize_balance_dict(balances: Dict[str, Any]) -> Dict[str, Dict[str, float]]:
+    normalized: Dict[str, Dict[str, float]] = {}
     for asset, value in (balances or {}).items():
         if not asset:
             continue
-        numeric = _ensure_float(value)
-        if numeric is None:
-            continue
-        normalized[asset.upper()] = numeric
+        if isinstance(value, dict):
+            available = _ensure_float(value.get("available") or value.get("balance"))
+            locked = _ensure_float(value.get("locked") or value.get("hold"))
+            if available is None:
+                continue
+            normalized[asset.upper()] = {
+                "available": available,
+                "locked": locked if locked is not None else 0.0,
+            }
+        else:
+            numeric = _ensure_float(value)
+            if numeric is None:
+                continue
+            normalized[asset.upper()] = {
+                "available": numeric,
+                "locked": 0.0,
+            }
     return normalized
 
 
 def _normalize_trade(entry: Dict[str, Any], exchange: str) -> Dict[str, Any] | None:
-    pair = entry.get("pair") or entry.get("market") or entry.get("symbol") or entry.get("ticker")
+    pair = (
+        entry.get("pair")
+        or entry.get("market")
+        or entry.get("symbol")
+        or entry.get("ticker")
+    )
     normalized_pair = _normalize_pair(pair)
     if not normalized_pair:
         return None
-    side = (entry.get("side") or entry.get("type") or entry.get("order_type") or "").lower()
+    side = (
+        entry.get("side") or entry.get("type") or entry.get("order_type") or ""
+    ).lower()
     quantity = _ensure_float(
         entry.get("qty")
         or entry.get("quantity")
@@ -100,7 +120,10 @@ class ExchangeManager:
             try:
                 client = get_exchange_client(name, creds)
             except Exception as exc:  # pragma: no cover
-                log_action("exchange_client_init_failure", {"exchange": name, "error": str(exc)})
+                log_action(
+                    "exchange_client_init_failure",
+                    {"exchange": name, "error": str(exc)},
+                )
                 continue
             pairs = self._resolve_pairs(name, client)
             resolved.append(ExchangeContext(name=name, client=client, pairs=pairs))
@@ -117,7 +140,10 @@ class ExchangeManager:
         try:
             fallback_pairs = _pairs_from_balances(client, ())
         except Exception as exc:  # pragma: no cover
-            log_action("balance_pair_enrichment_failure", {"exchange": exchange, "error": str(exc)})
+            log_action(
+                "balance_pair_enrichment_failure",
+                {"exchange": exchange, "error": str(exc)},
+            )
             fallback_pairs = []
         return tuple(fallback_pairs or ())
 
@@ -130,7 +156,11 @@ class ExchangeManager:
             except Exception:
                 continue
             for ticker in tickers:
-                raw_pair = ticker.get("pair") or ticker.get("market") or ticker.get("ticker_id")
+                raw_pair = (
+                    ticker.get("pair")
+                    or ticker.get("market")
+                    or ticker.get("ticker_id")
+                )
                 normalized = _normalize_pair(raw_pair)
                 if not normalized:
                     continue
@@ -142,7 +172,7 @@ class ExchangeManager:
         pairs.sort(key=lambda entry: (entry["exchange"], entry["pair"]))
         return pairs
 
-    def balance_summary(self) -> Dict[str, Dict[str, float]]:
+    def balance_summary(self) -> Dict[str, Dict[str, Dict[str, float]]]:
         summary = {}
         for ctx in self.contexts():
             try:
@@ -165,8 +195,37 @@ class ExchangeManager:
                     entries.append(normalized)
         return entries
 
+    def fetch_orderbook(self, exchange: str, pair: str) -> Dict[str, Any] | None:
+        for ctx in self.contexts():
+            if ctx.name != exchange:
+                continue
+            try:
+                return ctx.client.fetch_orderbook(pair)
+            except Exception:
+                return None
+        return None
 
-def _pairs_from_balances(client: ExchangeClient, existing: Tuple[str, ...]) -> List[str]:
+    def fetch_tradebook(
+        self, exchange: str, pair: str, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        entries: List[Dict[str, Any]] = []
+        for ctx in self.contexts():
+            if ctx.name != exchange:
+                continue
+            try:
+                trades = ctx.client.fetch_trades() or []
+            except Exception:
+                continue
+            for trade in trades[:limit]:
+                normalized = _normalize_trade(trade, ctx.name)
+                if normalized and normalized.get("pair") == pair:
+                    entries.append(normalized)
+        return entries
+
+
+def _pairs_from_balances(
+    client: ExchangeClient, existing: Tuple[str, ...]
+) -> List[str]:
     additions: List[str] = []
     try:
         balances = client.fetch_balances()
@@ -187,7 +246,12 @@ def _pairs_from_balances(client: ExchangeClient, existing: Tuple[str, ...]) -> L
         return additions
     mapping: Dict[str, List[str]] = {}
     for ticker in tickers:
-        raw_pair = ticker.get("pair") or ticker.get("market") or ticker.get("symbol") or ticker.get("ticker_id")
+        raw_pair = (
+            ticker.get("pair")
+            or ticker.get("market")
+            or ticker.get("symbol")
+            or ticker.get("ticker_id")
+        )
         normalized = _normalize_pair(raw_pair)
         if not normalized:
             continue

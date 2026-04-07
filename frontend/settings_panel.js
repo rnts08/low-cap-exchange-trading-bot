@@ -87,7 +87,13 @@ function deriveDefaultPairs(status) {
     }
     const base = pair.split(/[-/]/)[0].toUpperCase();
     const exchangeBalances = balances[exchange] || {};
-    const amount = Number(exchangeBalances[base] || 0);
+    let amount = 0;
+    const balanceData = exchangeBalances[base];
+    if (typeof balanceData === "number") {
+      amount = Number(balanceData);
+    } else if (typeof balanceData === "object" && balanceData !== null) {
+      amount = Number(balanceData.available || balanceData.balance || 0) + Number(balanceData.locked || balanceData.hold || 0);
+    }
     if (amount > 0 && selected.length < DEFAULT_PAIR_LIMIT) {
       selected.push(`${exchange}:${pair}`);
     }
@@ -101,12 +107,23 @@ function renderSettingsBalances(target, status) {
   const entries = Object.entries(balances)
     .map(([exchange, assets]) => {
       const assetRow = Object.entries(assets || {})
-        .map(([asset, amount]) => `<span class="asset-pill">${asset}: ${Number(amount).toFixed(4)}</span>`)
+        .map(([asset, data]) => {
+          let available = 0;
+          let locked = 0;
+          if (typeof data === "number") {
+            available = Number(data);
+          } else if (typeof data === "object" && data !== null) {
+            available = Number(data.available || data.balance || 0);
+            locked = Number(data.locked || data.hold || 0);
+          }
+          const total = available + locked;
+          return `<span class="asset-pill">${asset}: ${total.toFixed(4)}${locked > 0 ? ' 🔒' : ''}</span>`;
+        })
         .join(" ");
       return `
         <div class="balance-exchange">
           <strong>${exchange}</strong>
-          <div class="asset-row">${assetRow || "<em>no assets</em>"}</div>
+          <div class="asset-row">${assetRow || "<em>no assets</em>}</div>
         </div>
       `;
     })

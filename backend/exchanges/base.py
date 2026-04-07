@@ -23,7 +23,7 @@ class ExchangeClient(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def fetch_balances(self) -> Dict[str, float]:
+    def fetch_balances(self) -> Dict[str, Dict[str, float]]:
         raise NotImplementedError
 
     @abstractmethod
@@ -35,10 +35,14 @@ class ExchangeClient(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def execute_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
+    def execute_order(
+        self, pair: str, side: str, price: float, quantity: float
+    ) -> Dict[str, Any]:
         raise NotImplementedError
 
-    def place_limit_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
+    def place_limit_order(
+        self, pair: str, side: str, price: float, quantity: float
+    ) -> Dict[str, Any]:
         """Optional: alias for execute_order."""
         return self.execute_order(pair, side, price, quantity)
 

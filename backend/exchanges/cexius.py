@@ -27,7 +27,9 @@ class CexiusClient(ExchangeClient):
             }
         )
 
-    def _public_get(self, path: str, params: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    def _public_get(
+        self, path: str, params: Dict[str, Any] | None = None
+    ) -> Dict[str, Any]:
         start = time.time()
         resp = self.session.get(f"{self.BASE_URL}{path}", params=params, timeout=10)
         resp.raise_for_status()
@@ -35,9 +37,13 @@ class CexiusClient(ExchangeClient):
         return resp.json()
 
     def _private_post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        return self._public_get(path, params=payload) if not payload else self.session.post(
-            f"{self.BASE_URL}{path}", json=payload, timeout=10
-        ).json()
+        return (
+            self._public_get(path, params=payload)
+            if not payload
+            else self.session.post(
+                f"{self.BASE_URL}{path}", json=payload, timeout=10
+            ).json()
+        )
 
     def fetch_orderbook(self, pair: str) -> Dict[str, Any]:
         market = pair.replace("/", "-")
@@ -46,10 +52,25 @@ class CexiusClient(ExchangeClient):
         payload.setdefault("timestamp", time.time())
         return normalize_orderbook(payload, pair=pair)
 
-    def fetch_balances(self) -> Dict[str, float]:
+    def fetch_balances(self) -> Dict[str, Dict[str, float]]:
         resp = self._public_get("/balances")
         balances = resp.get("balances", {})
-        return {asset: float(amount) for asset, amount in balances.items()}
+        result = {}
+        for asset, data in balances.items():
+            if isinstance(data, dict):
+                available = data.get("available") or data.get("balance") or 0
+                locked = data.get("locked") or data.get("hold") or 0
+            else:
+                available = data
+                locked = 0
+            try:
+                result[asset.upper()] = {
+                    "available": float(available),
+                    "locked": float(locked),
+                }
+            except (TypeError, ValueError):
+                continue
+        return result
 
     def fetch_tickers(self) -> Iterable[Dict[str, Any]]:
         resp = self._public_get("/markets/tickers")
@@ -70,7 +91,9 @@ class CexiusClient(ExchangeClient):
         resp = self._public_get("/trading/orders")
         return resp.get("data") or []
 
-    def execute_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
+    def execute_order(
+        self, pair: str, side: str, price: float, quantity: float
+    ) -> Dict[str, Any]:
         market = pair.replace("/", "-")
         payload = {
             "market": market,
@@ -78,12 +101,16 @@ class CexiusClient(ExchangeClient):
             "price": f"{price:.8f}",
             "size": f"{quantity:.8f}",
         }
-        resp = self.session.post(f"{self.BASE_URL}/trading/order", json=payload, timeout=10)
+        resp = self.session.post(
+            f"{self.BASE_URL}/trading/order", json=payload, timeout=10
+        )
         resp.raise_for_status()
         return resp.json()
 
     def cancel_order(self, order_id: int) -> Dict[str, Any]:
-        resp = self.session.delete(f"{self.BASE_URL}/trading/orders/{order_id}", timeout=10)
+        resp = self.session.delete(
+            f"{self.BASE_URL}/trading/orders/{order_id}", timeout=10
+        )
         resp.raise_for_status()
         return resp.json()
 

@@ -15,7 +15,7 @@ class DummyManager:
         self.config = config
 
     def balance_summary(self):
-        return {"nestex": {"BTC": 1.5}}
+        return {"nestex": {"BTC": {"available": 1.5, "locked": 0}}}
 
     def available_pairs(self):
         return [{"exchange": "nestex", "pair": "BTC/USDT"}]
@@ -68,12 +68,18 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
     monkeypatch.setattr("backend.server.run_migrations", lambda: None)
     monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
     monkeypatch.setattr("backend.server.TRAINING_MANAGER", DummyTraining())
-    monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01})
+    monkeypatch.setattr(
+        "backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01}
+    )
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
-    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
-    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    monkeypatch.setattr(
+        "backend.server.get_trading_connection", lambda: DummyConnection()
+    )
+    monkeypatch.setattr(
+        "backend.server.get_system_connection", lambda: DummyConnection()
+    )
 
     server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -83,7 +89,7 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
         response = urlopen(f"http://127.0.0.1:{port}/api/status")
         payload = json.load(response)
         assert payload["mode"] == "training"
-        assert payload["balances"]["nestex"]["BTC"] == pytest.approx(1.5)
+        assert payload["balances"]["nestex"]["BTC"]["available"] == pytest.approx(1.5)
         assert payload["recent_trades"][0]["pair"] == "BTC/USDT"
     finally:
         server.shutdown()
@@ -100,12 +106,18 @@ def test_ws_prices_returns_sse_payload_when_requested(monkeypatch):
     monkeypatch.setattr("backend.server.run_migrations", lambda: None)
     monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
     monkeypatch.setattr("backend.server.TRAINING_MANAGER", DummyTraining())
-    monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01})
+    monkeypatch.setattr(
+        "backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01}
+    )
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
-    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
-    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    monkeypatch.setattr(
+        "backend.server.get_trading_connection", lambda: DummyConnection()
+    )
+    monkeypatch.setattr(
+        "backend.server.get_system_connection", lambda: DummyConnection()
+    )
     server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -135,8 +147,12 @@ def test_ws_prices_returns_json_without_stream_param(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
-    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
-    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    monkeypatch.setattr(
+        "backend.server.get_trading_connection", lambda: DummyConnection()
+    )
+    monkeypatch.setattr(
+        "backend.server.get_system_connection", lambda: DummyConnection()
+    )
     server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -152,8 +168,15 @@ def test_ws_prices_returns_json_without_stream_param(monkeypatch):
 
 
 def test_build_enabled_pair_map_normalizes_pairs():
-    raw_pairs = ["Nestex:btc/usdt", "nestex:ETH_USDT", "KlingEx:SOL-USDT", "unknown:FOO"]
-    result = _build_enabled_pair_map(raw_pairs, ["nestex", "klingex"], {"nestex", "klingex"})
+    raw_pairs = [
+        "Nestex:btc/usdt",
+        "nestex:ETH_USDT",
+        "KlingEx:SOL-USDT",
+        "unknown:FOO",
+    ]
+    result = _build_enabled_pair_map(
+        raw_pairs, ["nestex", "klingex"], {"nestex", "klingex"}
+    )
     assert result["nestex"] == ["BTC/USDT", "ETH/USDT"]
     assert result["klingex"] == ["SOL/USDT"]
     assert "unknown" not in result
@@ -178,8 +201,12 @@ def test_status_reports_live_trading_disabled_by_default(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
-    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
-    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    monkeypatch.setattr(
+        "backend.server.get_trading_connection", lambda: DummyConnection()
+    )
+    monkeypatch.setattr(
+        "backend.server.get_system_connection", lambda: DummyConnection()
+    )
     server = HTTPServer(("127.0.0.1", 0), TradingStatusHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -202,7 +229,10 @@ def test_settings_post_updates_limits_and_circuit_breakers(monkeypatch):
     monkeypatch.setattr("backend.server.persist_settings", lambda _: None)
     monkeypatch.setattr(
         "backend.server.available_exchanges",
-        lambda: [ExchangeDescriptor(id="nestex", label="Nestex"), ExchangeDescriptor(id="klingex", label="KlingEx")],
+        lambda: [
+            ExchangeDescriptor(id="nestex", label="Nestex"),
+            ExchangeDescriptor(id="klingex", label="KlingEx"),
+        ],
     )
     monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
     monkeypatch.setattr("backend.server.log_action", lambda *_args, **_kwargs: None)
@@ -250,13 +280,19 @@ def test_settings_post_clears_deselected_pairs(monkeypatch):
             "nestex": {"api_key": "key", "api_secret": "secret"},
             "klingex": {"api_key": "key", "api_secret": "secret"},
         },
-        enabled_pairs={"nestex": ("BTC/USDT", "ETH/USDT"), "klingex": ("SOL/USDT", "XRP/USDT")},
+        enabled_pairs={
+            "nestex": ("BTC/USDT", "ETH/USDT"),
+            "klingex": ("SOL/USDT", "XRP/USDT"),
+        },
     )
     monkeypatch.setattr("backend.server.load_settings", lambda: config)
     monkeypatch.setattr("backend.server.persist_settings", lambda _: None)
     monkeypatch.setattr(
         "backend.server.available_exchanges",
-        lambda: [ExchangeDescriptor(id="nestex", label="Nestex"), ExchangeDescriptor(id="klingex", label="KlingEx")],
+        lambda: [
+            ExchangeDescriptor(id="nestex", label="Nestex"),
+            ExchangeDescriptor(id="klingex", label="KlingEx"),
+        ],
     )
     monkeypatch.setattr("backend.server.ExchangeManager", DummyManager)
     monkeypatch.setattr("backend.server.log_action", lambda *_args, **_kwargs: None)

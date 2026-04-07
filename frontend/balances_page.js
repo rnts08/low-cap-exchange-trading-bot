@@ -2,9 +2,12 @@ import { formatDecimal } from "./utils.js";
 import { refreshStatus, startStatusStream, subscribeStatus } from "./status_stream.js";
 
 const SETTINGS_API = "/api/settings";
+const MARKET_API = "/api/market";
 
 let latestStatus = null;
 let activeCoin = null;
+let marketDataCache = {};
+let selectedPairIndex = 0;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -45,15 +48,28 @@ function positiveBalances(status) {
   const balances = status?.balances || {};
   const entries = [];
   Object.entries(balances).forEach(([exchange, assets]) => {
-    Object.entries(assets || {}).forEach(([token, amount]) => {
-      const numeric = Number(amount);
-      if (!Number.isFinite(numeric) || numeric <= 0) {
+    Object.entries(assets || {}).forEach(([token, data]) => {
+      let available = 0;
+      let locked = 0;
+      if (typeof data === "number") {
+        available = Number(data);
+        locked = 0;
+      } else if (typeof data === "object" && data !== null) {
+        available = Number(data.available || data.balance || 0);
+        locked = Number(data.locked || data.hold || 0);
+      } else {
+        return;
+      }
+      const total = available + locked;
+      if (!Number.isFinite(total) || total <= 0) {
         return;
       }
       entries.push({
         exchange,
         token: String(token).toUpperCase(),
-        amount: numeric,
+        amount: total,
+        available,
+        locked,
       });
     });
   });
@@ -104,7 +120,21 @@ function buildCoinDetails(status, exchange, token) {
   const analyticsRows = (status?.analytics || [])
     .filter((entry) => pairIncludesToken(entry.pair, token))
     .slice(0, 12);
-  return { pairSummary, insightRows, ghostRows, tradeRows, analyticsRows };
+  const balanceData = (status?.balances?.[exchange] || {})[token];
+  let available = 0;
+  let locked = 0;
+  if (typeof balanceData === "number") {
+    available = Number(balanceData);
+    locked = 0;
+  } else if (typeof balanceData === "object" && balanceData !== null) {
+    available = Number(balanceData.available || balanceData.balance || 0);
+    locked = Number(balanceData.locked || balanceData.hold || 0);
+  }
+  const relatedPairs = relatedPairsForToken(status, exchange, token);
+  const pair = relatedPairs.length ? relatedPairs[0] : null;
+  const marketCacheKey = pair ? `${exchange}:${pair}` : null;
+  const marketData = marketCacheKey ? marketDataCache[marketCacheKey] : null;
+  return { pairSummary, insightRows, ghostRows, tradeRows, analyticsRows, available, locked, marketData };
 }
 
 function renderBalancesList(status) {
@@ -130,7 +160,7 @@ function renderBalancesList(status) {
           (coin) => `
             <button type="button" class="balance-token-button" data-exchange="${escapeHtml(coin.exchange)}" data-token="${escapeHtml(coin.token)}">
               <span class="token-symbol">${escapeHtml(coin.token)}</span>
-              <span class="token-amount">${coin.amount.toFixed(8)}</span>
+              <span class="token-amount">${coin.amount.toFixed(8)}${coin.locked > 0 ? ' <span class="locked-badge">🔒</span>' : ''}</span>
             </button>
           `,
         )
@@ -157,10 +187,10 @@ function renderCoinModal(status) {
   }
   const exchange = activeCoin.exchange;
   const token = activeCoin.token;
-  const balanceAmount = Number((status?.balances?.[exchange] || {})[token] || 0);
   const relatedPairs = relatedPairsForToken(status, exchange, token);
   const enabledPairs = new Set((status?.settings?.enabled_pairs || {})[exchange] || []);
   const details = buildCoinDetails(status, exchange, token);
+  const totalBalance = details.available + details.locked;
   const pairSummaryRows = details.pairSummary
     .slice(0, 10)
     .map(
@@ -221,11 +251,28 @@ function renderCoinModal(status) {
       `,
     )
     .join("");
+  const marketData = details.marketData;
+  const orderbookRows = marketData?.orderbook ? _renderOrderbookRows(marketData.orderbook) : "";
+  const tradebookRows = marketData?.tradebook ? _renderTradebookRows(marketData.tradebook) : "";
+
+  function _renderOrderbookRows(orderbook) {
+    const bids = (orderbook.bids || []).slice(0, 10).map((b) => `<tr class="bid-row"><td>${formatDecimal(b.price)}</td><td>${formatDecimal(b.quantity)}</td></tr>`).join("");
+    const asks = (orderbook.asks || []).slice(0, 10).map((a) => `<tr class="ask-row"><td>${formatDecimal(a.price)}</td><td>${formatDecimal(a.quantity)}</td></tr>`).join("");
+    return { bids, asks };
+  }
+
+  function _renderTradebookRows(tradebook) {
+    return tradebook.map((t) => `<tr><td>${escapeHtml(String(t.side || "unknown").toUpperCase())}</td><td>${formatDecimal(t.price)}</td><td>${formatDecimal(t.quantity)}</td></tr>`).join("");
+  }
+
+  const ob = orderbookRows;
+  const tb = tradebookRows;
   body.innerHTML = `
     <div class="coin-detail-grid">
       <article class="coin-detail-block">
         <h3>${escapeHtml(token)} on ${escapeHtml(exchangeLabel(status, exchange))}</h3>
-        <p>Balance: <strong>${balanceAmount.toFixed(8)}</strong></p>
+        <p>Total: <strong>${totalBalance.toFixed(8)}</strong>${details.locked > 0 ? ` <span class="locked-badge">🔒 ${details.locked.toFixed(8)} locked</span>` : ''}</p>
+        <p>Available: <strong>${details.available.toFixed(8)}</strong></p>
         <p class="stat-note">Mode: ${escapeHtml(status?.mode || "training")} · Training state: ${escapeHtml(status?.training?.state || "idle")}</p>
       </article>
       <article class="coin-detail-block">
@@ -281,6 +328,46 @@ function renderCoinModal(status) {
         </div>
       </article>
     </div>
+    ${marketData ? `
+    <div class="coin-detail-grid">
+      <article class="coin-detail-block">
+        <h4>Exchange orderbook</h4>
+        <div class="orderbook-grid">
+          <div class="orderbook-side">
+            <h5>Bids</h5>
+            <table>
+              <thead><tr><th>Price</th><th>Qty</th></tr></thead>
+              <tbody>${ob.bids || '<tr><td colspan="2">No bids</td></tr>'}</tbody>
+            </table>
+          </div>
+          <div class="orderbook-side">
+            <h5>Asks</h5>
+            <table>
+              <thead><tr><th>Price</th><th>Qty</th></tr></thead>
+              <tbody>${ob.asks || '<tr><td colspan="2">No asks</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+      <article class="coin-detail-block">
+        <h4>Exchange tradebook</h4>
+        <div class="trade-table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Side</th>
+                <th>Price</th>
+                <th>Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tb || '<tr><td colspan="3">No trades</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+    ` : ''}
     <article class="coin-detail-block">
       <h4>Ghost vs market (coin only)</h4>
       <div class="trade-table-wrapper">
@@ -373,7 +460,32 @@ async function saveCoinSettings(exchange, token, relatedPairs) {
 
 function openCoinModal(exchange, token) {
   activeCoin = { exchange, token };
+  fetchMarketData(exchange, token);
   renderCoinModal(latestStatus);
+}
+
+async function fetchMarketData(exchange, token) {
+  const pairs = relatedPairsForToken(latestStatus, exchange, token);
+  if (!pairs.length) {
+    return;
+  }
+  const pair = pairs[0];
+  const cacheKey = `${exchange}:${pair}`;
+  if (marketDataCache[cacheKey]) {
+    return;
+  }
+  try {
+    const resp = await fetch(`${MARKET_API}?exchange=${encodeURIComponent(exchange)}&pair=${encodeURIComponent(pair)}`);
+    const data = await resp.json();
+    if (data.success) {
+      marketDataCache[cacheKey] = data;
+      if (activeCoin?.exchange === exchange && activeCoin?.token === token) {
+        renderCoinModal(latestStatus);
+      }
+    }
+  } catch (err) {
+    console.error("Failed to fetch market data:", err);
+  }
 }
 
 function closeCoinModal() {

@@ -13,7 +13,7 @@ class DummyManager:
         self.config = config
 
     def balance_summary(self):
-        return {"nestex": {"BTC": 1.0}}
+        return {"nestex": {"BTC": {"available": 1.0, "locked": 0}}}
 
     def available_pairs(self):
         return [
@@ -30,7 +30,12 @@ class DummyTraining:
         return {
             "state": "running",
             "pairs": {"nestex": ("BTC/USDT",)},
-            "cycle_summary": {"total_pairs": 1, "processed_pairs": 1, "failed_pairs": 0, "timestamp": 1775466000},
+            "cycle_summary": {
+                "total_pairs": 1,
+                "processed_pairs": 1,
+                "failed_pairs": 0,
+                "timestamp": 1775466000,
+            },
         }
 
 
@@ -62,8 +67,12 @@ def _bootstrap_server(monkeypatch, config):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
-    monkeypatch.setattr("backend.server.get_trading_connection", lambda: DummyConnection())
-    monkeypatch.setattr("backend.server.get_system_connection", lambda: DummyConnection())
+    monkeypatch.setattr(
+        "backend.server.get_trading_connection", lambda: DummyConnection()
+    )
+    monkeypatch.setattr(
+        "backend.server.get_system_connection", lambda: DummyConnection()
+    )
     monkeypatch.setattr(
         "backend.server.available_exchanges",
         lambda: [

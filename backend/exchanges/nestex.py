@@ -34,7 +34,9 @@ class NestexClient(ExchangeClient):
                 time.sleep(wait)
             start = time.time()
             body = {"apikey": self.api_key, "apisecret": self.api_secret, **payload}
-            resp = self.session.post(f"{self.PRIVATE_BASE}/{endpoint}", json=body, timeout=15)
+            resp = self.session.post(
+                f"{self.PRIVATE_BASE}/{endpoint}", json=body, timeout=15
+            )
             self._last_private_call = time.time()
         resp.raise_for_status()
         self.record_success(self._last_private_call - start)
@@ -58,17 +60,37 @@ class NestexClient(ExchangeClient):
         resp = self._private_post("checktoken", {})
         return resp.get("status") == "token valid"
 
-    def fetch_balances(self) -> Dict[str, float]:
+    def fetch_balances(self) -> Dict[str, Dict[str, float]]:
         payload = self._private_post("balances", {})
         balances = payload.get("balances", {}) or {}
-        return {asset: float(amount) for asset, amount in balances.items()}
+        result = {}
+        for asset, data in balances.items():
+            if isinstance(data, dict):
+                available = data.get("available") or data.get("balance") or 0
+                locked = data.get("locked") or data.get("hold") or 0
+            else:
+                available = data
+                locked = 0
+            try:
+                result[asset.upper()] = {
+                    "available": float(available),
+                    "locked": float(locked),
+                }
+            except (TypeError, ValueError):
+                continue
+        return result
 
     def fetch_tickers(self) -> Iterable[Dict[str, Any]]:
         resp = self.session.get(f"{self.PUBLIC_BASE}/tickers", timeout=10)
         resp.raise_for_status()
         data = resp.json()
         if isinstance(data, dict):
-            raw = data.get("ticker", []) or data.get("data", []) or data.get("tickers", []) or []
+            raw = (
+                data.get("ticker", [])
+                or data.get("data", [])
+                or data.get("tickers", [])
+                or []
+            )
         elif isinstance(data, list):
             raw = data
         else:
@@ -90,7 +112,9 @@ class NestexClient(ExchangeClient):
         payload = self._private_post("orders", {})
         return payload.get("orders", []) or []
 
-    def execute_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
+    def execute_order(
+        self, pair: str, side: str, price: float, quantity: float
+    ) -> Dict[str, Any]:
         payload = {
             "cur": self._pair_to_ticker(pair),
             "side": side.upper(),

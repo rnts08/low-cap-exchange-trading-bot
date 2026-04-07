@@ -31,13 +31,17 @@ _EXCHANGE_CACHE: Dict[str, Any] = {
     "balances": {},
     "available_pairs": [],
     "recent_trades": [],
+    "orderbooks": {},
+    "tradebooks": {},
 }
 _EXCHANGE_CACHE_TTL_SECONDS = 12.0
 _EXCHANGE_CACHE_LOCK = threading.Lock()
 _EXCHANGE_CACHE_REFRESHING = False
 
 
-def _json_response(handler: BaseHTTPRequestHandler, data: Dict[str, Any], status: int = 200) -> None:
+def _json_response(
+    handler: BaseHTTPRequestHandler, data: Dict[str, Any], status: int = 200
+) -> None:
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json")
     handler.send_header("Access-Control-Allow-Origin", "*")
@@ -52,7 +56,9 @@ def _is_truthy(value: str | None) -> bool:
 def _build_analytics_summary() -> Dict[str, Any]:
     conn = get_trading_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT metric, AVG(value) as avg_value FROM analytics GROUP BY metric")
+    cursor.execute(
+        "SELECT metric, AVG(value) as avg_value FROM analytics GROUP BY metric"
+    )
     rows = cursor.fetchall()
     conn.close()
     return {row["metric"]: float(row["avg_value"]) for row in rows}
@@ -107,7 +113,9 @@ def _build_enabled_pair_map(
         bucket = pairs_map.setdefault(exchange, [])
         if pair not in bucket:
             bucket.append(pair)
-    target_exchanges = {entry for entry in (selected_exchanges or ()) if entry in available_ids}
+    target_exchanges = {
+        entry for entry in (selected_exchanges or ()) if entry in available_ids
+    }
     target_exchanges.update(pairs_map.keys())
     for exchange in target_exchanges:
         pairs_map.setdefault(exchange, [])
@@ -131,19 +139,31 @@ def _as_int(value: Any) -> int | None:
 def _response_payload() -> Dict[str, Any]:
     conn = get_trading_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT pair, data, timestamp FROM snapshots ORDER BY timestamp DESC LIMIT 5")
+    cursor.execute(
+        "SELECT pair, data, timestamp FROM snapshots ORDER BY timestamp DESC LIMIT 5"
+    )
     snapshots = [
-        {"pair": row["pair"], "data": ast.literal_eval(row["data"]), "timestamp": row["timestamp"]}
+        {
+            "pair": row["pair"],
+            "data": ast.literal_eval(row["data"]),
+            "timestamp": row["timestamp"],
+        }
         for row in cursor.fetchall()
     ]
-    cursor.execute("SELECT pair, metric, value, recorded FROM analytics ORDER BY recorded DESC LIMIT 10")
+    cursor.execute(
+        "SELECT pair, metric, value, recorded FROM analytics ORDER BY recorded DESC LIMIT 10"
+    )
     analytics = [dict(row) for row in cursor.fetchall()]
-    cursor.execute("SELECT context, severity, detail, recorded FROM risk_events ORDER BY recorded DESC LIMIT 5")
+    cursor.execute(
+        "SELECT context, severity, detail, recorded FROM risk_events ORDER BY recorded DESC LIMIT 5"
+    )
     risk_events = [dict(row) for row in cursor.fetchall()]
     conn.close()
     sys_conn = get_system_connection()
     sys_cursor = sys_conn.cursor()
-    sys_cursor.execute("SELECT mode, metadata, started FROM sessions ORDER BY started DESC LIMIT 1")
+    sys_cursor.execute(
+        "SELECT mode, metadata, started FROM sessions ORDER BY started DESC LIMIT 1"
+    )
     last_session = sys_cursor.fetchone()
     sys_conn.close()
     config = load_settings()
@@ -166,7 +186,9 @@ def _response_payload() -> Dict[str, Any]:
         "settings": {
             "exchange_credentials": config.exchange_credentials,
             "enabled_exchanges": list(config.enabled_exchanges),
-            "enabled_pairs": {name: list(pairs) for name, pairs in config.enabled_pairs.items()},
+            "enabled_pairs": {
+                name: list(pairs) for name, pairs in config.enabled_pairs.items()
+            },
             "supported_exchanges": [asdict(entry) for entry in available_exchanges()],
             "budget_per_pair": config.budget_per_pair,
             "max_drawdown": config.max_drawdown,
@@ -183,6 +205,17 @@ def _response_payload() -> Dict[str, Any]:
     return payload
 
 
+def _fetch_market_data(exchange: str, pair: str) -> Dict[str, Any]:
+    config = load_settings()
+    manager = ExchangeManager(config)
+    orderbook = manager.fetch_orderbook(exchange, pair)
+    tradebook = manager.fetch_tradebook(exchange, pair, limit=30)
+    return {
+        "orderbook": orderbook,
+        "tradebook": tradebook,
+    }
+
+
 def _exchange_snapshot(config) -> Dict[str, Any]:
     _schedule_exchange_cache_refresh(config)
     with _EXCHANGE_CACHE_LOCK:
@@ -190,6 +223,8 @@ def _exchange_snapshot(config) -> Dict[str, Any]:
             "balances": dict(_EXCHANGE_CACHE.get("balances", {})),
             "available_pairs": list(_EXCHANGE_CACHE.get("available_pairs", [])),
             "recent_trades": list(_EXCHANGE_CACHE.get("recent_trades", [])),
+            "orderbooks": dict(_EXCHANGE_CACHE.get("orderbooks", {})),
+            "tradebooks": dict(_EXCHANGE_CACHE.get("tradebooks", {})),
         }
 
 
@@ -203,11 +238,14 @@ def _schedule_exchange_cache_refresh(config) -> None:
         cached_signature = str(_EXCHANGE_CACHE.get("signature", ""))
         if (
             cached_signature == signature
-            and now - float(_EXCHANGE_CACHE.get("timestamp", 0.0)) <= _EXCHANGE_CACHE_TTL_SECONDS
+            and now - float(_EXCHANGE_CACHE.get("timestamp", 0.0))
+            <= _EXCHANGE_CACHE_TTL_SECONDS
         ):
             return
         _EXCHANGE_CACHE_REFRESHING = True
-    worker = threading.Thread(target=_refresh_exchange_cache, args=(config, signature), daemon=True)
+    worker = threading.Thread(
+        target=_refresh_exchange_cache, args=(config, signature), daemon=True
+    )
     worker.start()
 
 
@@ -253,7 +291,9 @@ def _exchange_cache_signature(config) -> str:
     summary = {
         "manager": id(ExchangeManager),
         "enabled_exchanges": list(config.enabled_exchanges),
-        "enabled_pairs": {name: list(pairs) for name, pairs in sorted(config.enabled_pairs.items())},
+        "enabled_pairs": {
+            name: list(pairs) for name, pairs in sorted(config.enabled_pairs.items())
+        },
         "credentials": {
             name: bool((creds or {}).get("api_key") or (creds or {}).get("api_secret"))
             for name, creds in sorted(config.exchange_credentials.items())
@@ -281,7 +321,25 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         if self.path == "/api/tickers":
             self.handle_tickers()
             return
+        if self.path.startswith("/api/market"):
+            self.handle_market_data()
+            return
         self.send_static_file()
+
+    def handle_market_data(self) -> None:
+        parsed = urlparse(self.path)
+        params = parse_qs(parsed.query)
+        exchange = (params.get("exchange") or [""])[0]
+        pair = (params.get("pair") or [""])[0]
+        if not exchange or not pair:
+            _json_response(
+                self,
+                {"success": False, "error": "exchange and pair required"},
+                status=400,
+            )
+            return
+        data = _fetch_market_data(exchange, pair)
+        _json_response(self, {"success": True, **data})
 
     def do_POST(self) -> None:
         if self.path == "/api/settings":
@@ -322,7 +380,11 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         manager = ExchangeManager(config)
         pairs = manager.available_pairs()
         if not pairs:
-            _json_response(self, {"success": False, "message": "No exchange credentials configured"}, status=400)
+            _json_response(
+                self,
+                {"success": False, "message": "No exchange credentials configured"},
+                status=400,
+            )
             return
         _json_response(self, {"success": True, "available_pairs": pairs})
 
@@ -330,7 +392,10 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         params = parse_qs(parsed.query)
         accept_header = self.headers.get("Accept", "")
-        wants_stream = _is_truthy((params.get("stream") or [""])[0]) or "text/event-stream" in accept_header
+        wants_stream = (
+            _is_truthy((params.get("stream") or [""])[0])
+            or "text/event-stream" in accept_header
+        )
         if not wants_stream:
             _json_response(
                 self,
@@ -383,17 +448,25 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
             if creds:
                 config.exchange_credentials[exchange] = creds
         selected_exchanges = tuple(config.enabled_exchanges)
-        if "enabled_exchanges" in payload and isinstance(payload["enabled_exchanges"], list):
+        if "enabled_exchanges" in payload and isinstance(
+            payload["enabled_exchanges"], list
+        ):
             ext: List[str] = []
             for raw_name in payload["enabled_exchanges"]:
-                normalized = normalize_exchange_name(raw_name) if isinstance(raw_name, str) else None
+                normalized = (
+                    normalize_exchange_name(raw_name)
+                    if isinstance(raw_name, str)
+                    else None
+                )
                 if normalized and normalized in available_ids:
                     ext.append(normalized)
             config.enabled_exchanges = tuple(ext)
             selected_exchanges = tuple(ext)
             updated["enabled_exchanges"] = len(ext)
         if "enabled_pairs" in payload and isinstance(payload["enabled_pairs"], list):
-            pairs_map = _build_enabled_pair_map(payload["enabled_pairs"], selected_exchanges, available_ids)
+            pairs_map = _build_enabled_pair_map(
+                payload["enabled_pairs"], selected_exchanges, available_ids
+            )
             merged = {**config.enabled_pairs}
             for exchange_id in selected_exchanges:
                 merged[exchange_id] = ()
@@ -404,7 +477,9 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         if "mode" in payload and payload["mode"] in ("training", "execution"):
             config.mode = payload["mode"]
             updated["mode"] = config.mode
-        if "live_trading_enabled" in payload and isinstance(payload["live_trading_enabled"], bool):
+        if "live_trading_enabled" in payload and isinstance(
+            payload["live_trading_enabled"], bool
+        ):
             config.live_trading_enabled = payload["live_trading_enabled"]
             updated["live_trading_enabled"] = config.live_trading_enabled
         numeric_float_fields = {
@@ -456,7 +531,9 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         _json_response(self, {"success": True, "available_pairs": refreshed_pairs})
 
     def handle_training_status(self) -> None:
-        _json_response(self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()})
+        _json_response(
+            self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()}
+        )
 
     def handle_training_action(self) -> None:
         length = int(self.headers.get("Content-Length", 0))
@@ -468,9 +545,13 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
         elif action == "resume":
             TRAINING_MANAGER.resume()
         else:
-            _json_response(self, {"success": False, "error": "Unknown action"}, status=400)
+            _json_response(
+                self, {"success": False, "error": "Unknown action"}, status=400
+            )
             return
-        _json_response(self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()})
+        _json_response(
+            self, {"success": True, "training": TRAINING_MANAGER.status_snapshot()}
+        )
 
 
 def run_server(port: int = 8000) -> None:

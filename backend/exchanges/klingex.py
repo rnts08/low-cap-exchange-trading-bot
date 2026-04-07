@@ -16,13 +16,22 @@ from backend.pair_utils import normalize_pair
 class KlingexClient(ExchangeClient):
     BASE_URL = "https://api.klingex.io"
 
+    # Scale factors to convert API values to actual amounts
+    # These values are specific to KlingEx and should be configured here
+    BALANCE_SCALE = 0.0000001  # 1e-7: API returns balances multiplied by 1e7
+    ORDERBOOK_PRICE_SCALE = 0.00000001  # 1e-8: API returns prices multiplied by 1e8
+    ORDERBOOK_QTY_SCALE = 0.00000001  # 1e-8: API returns quantities multiplied by 1e8
+
     def __init__(self, api_key: str, timeout: float = 30.0):
         super().__init__()
         self._api_key = api_key
         self._timeout = timeout
         self._session = requests.Session()
         self._session.headers.update(
-            {"User-Agent": "nestex-market-maker/1.0", "Content-Type": "application/json"}
+            {
+                "User-Agent": "nestex-market-maker/1.0",
+                "Content-Type": "application/json",
+            }
         )
         self._pair_to_market: Dict[str, int] = {}
         try:
@@ -95,12 +104,20 @@ class KlingexClient(ExchangeClient):
             "/api/orderbook",
             params={"marketId": market_id, "isCmc": "false"},
         )
+        price_scale = self.ORDERBOOK_PRICE_SCALE
+        qty_scale = self.ORDERBOOK_QTY_SCALE
         bids = [
-            {"price": float(entry[0]), "quantity": float(entry[1])}
+            {
+                "price": float(entry[0]) * price_scale,
+                "quantity": float(entry[1]) * qty_scale,
+            }
             for entry in data.get("bids", [])
         ]
         asks = [
-            {"price": float(entry[0]), "quantity": float(entry[1])}
+            {
+                "price": float(entry[0]) * price_scale,
+                "quantity": float(entry[1]) * qty_scale,
+            }
             for entry in data.get("asks", [])
         ]
         snapshot = {
@@ -111,16 +128,21 @@ class KlingexClient(ExchangeClient):
         }
         return normalize_orderbook(snapshot, pair=pair)
 
-    def fetch_balances(self) -> Dict[str, float]:
+    def fetch_balances(self) -> Dict[str, Dict[str, float]]:
         payload = self._request("GET", "/api/user-balances", authenticated=True)
         balances = {}
+        scale = self.BALANCE_SCALE
         for entry in payload or []:
             symbol = (entry.get("symbol") or entry.get("asset") or "").upper()
             if not symbol:
                 continue
             available = entry.get("available") or entry.get("balance")
+            locked = entry.get("locked") or entry.get("hold") or 0
             try:
-                balances[symbol] = float(available)
+                balances[symbol] = {
+                    "available": float(available) * scale if available else 0.0,
+                    "locked": float(locked) * scale if locked else 0.0,
+                }
             except (TypeError, ValueError):
                 continue
         return balances
@@ -130,7 +152,9 @@ class KlingexClient(ExchangeClient):
         tickers: List[Dict[str, Any]] = []
         for entry in data or []:
             ticker_id = entry.get("ticker_id") or entry.get("tickerId")
-            normalized = normalize_pair(str(ticker_id).replace("_", "/")) if ticker_id else None
+            normalized = (
+                normalize_pair(str(ticker_id).replace("_", "/")) if ticker_id else None
+            )
             if not normalized:
                 continue
             tickers.append({**entry, "pair": normalized})
@@ -138,23 +162,33 @@ class KlingexClient(ExchangeClient):
 
     def fetch_trades(self) -> Iterable[Dict[str, Any]]:
         params = {"status": "filled", "limit": 30}
-        data = self._request("GET", "/api/user-orders", params=params, authenticated=True)
+        data = self._request(
+            "GET", "/api/user-orders", params=params, authenticated=True
+        )
         orders = data.get("orders") if isinstance(data, dict) else data
+        price_scale = self.ORDERBOOK_PRICE_SCALE
+        qty_scale = self.ORDERBOOK_QTY_SCALE
         history: List[Dict[str, Any]] = []
         for order in orders or []:
             symbol = order.get("symbol") or order.get("market") or ""
             pair = normalize_pair(str(symbol).replace("-", "/"))
             if not pair:
                 continue
-            filled = order.get("filled_amount") or order.get("filledAmount") or order.get("amount")
+            filled = (
+                order.get("filled_amount")
+                or order.get("filledAmount")
+                or order.get("amount")
+            )
             price = order.get("price")
-            timestamp = self._parse_timestamp(order.get("created_at") or order.get("createdAt"))
+            timestamp = self._parse_timestamp(
+                order.get("created_at") or order.get("createdAt")
+            )
             history.append(
                 {
                     "pair": pair,
                     "side": order.get("side", "").lower(),
-                    "price": price,
-                    "quantity": filled,
+                    "price": float(price) * price_scale if price else None,
+                    "quantity": float(filled) * qty_scale if filled else None,
                     "timestamp": timestamp,
                 }
             )
@@ -172,24 +206,30 @@ class KlingexClient(ExchangeClient):
             return parsed.timestamp() * 1000
         return None
 
-    def execute_order(self, pair: str, side: str, price: float, quantity: float) -> Dict[str, Any]:
+    def execute_order(
+        self, pair: str, side: str, price: float, quantity: float
+    ) -> Dict[str, Any]:
         market_id = self._market_id_for_pair(pair)
         symbol = pair.replace("/", "-")
         payload = {
             "symbol": symbol.upper(),
             "tradingPairId": market_id,
             "side": side.upper(),
-            "quantity": f"{quantity:.8f}",
-            "price": f"{price:.8f}",
+            "quantity": f"{(quantity / self.ORDERBOOK_QTY_SCALE):.8f}",
+            "price": f"{(price / self.ORDERBOOK_PRICE_SCALE):.8f}",
             "rawValues": False,
         }
-        return self._request("POST", "/api/submit-order", data=payload, authenticated=True)
+        return self._request(
+            "POST", "/api/submit-order", data=payload, authenticated=True
+        )
 
     def cancel_order(self, order_id: str) -> Dict[str, Any]:
         payload = {
             "orderId": order_id,
         }
-        return self._request("POST", "/api/cancel-order", data=payload, authenticated=True)
+        return self._request(
+            "POST", "/api/cancel-order", data=payload, authenticated=True
+        )
 
 
 register_exchange(
