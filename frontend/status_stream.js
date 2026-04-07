@@ -2,12 +2,15 @@ const STATUS_API = "/api/status";
 const STREAM_API = "/ws/prices?stream=1";
 const POLL_INTERVAL_MS = 8000;
 const STREAM_RETRY_MS = 3000;
+const STREAM_TIMEOUT_MS = 60000;
 
 let latestStatus = null;
 let streamStarted = false;
 let eventSource = null;
 let pollTimer = null;
 let retryTimer = null;
+let streamTimeoutTimer = null;
+let lastMessageTime = 0;
 const listeners = new Set();
 
 async function fetchStatusSnapshot() {
@@ -41,15 +44,29 @@ function handleStreamPayload(raw) {
     if (parsed?.mode && parsed?.settings) {
       emitStatus(parsed);
       stopPolling();
+      resetStreamTimeout();
       return;
     }
     if (parsed?.payload?.mode && parsed?.payload?.settings) {
       emitStatus(parsed.payload);
       stopPolling();
+      resetStreamTimeout();
     }
   } catch (error) {
     console.warn("Invalid stream payload", error);
   }
+}
+
+function resetStreamTimeout() {
+  lastMessageTime = Date.now();
+  if (streamTimeoutTimer) {
+    clearTimeout(streamTimeoutTimer);
+  }
+  streamTimeoutTimer = setTimeout(() => {
+    console.log("SSE stream timeout - forcing reconnect");
+    closeStream();
+    scheduleReconnect();
+  }, STREAM_TIMEOUT_MS);
 }
 
 function startPolling() {
@@ -64,6 +81,17 @@ function stopPolling() {
   if (!pollTimer) return;
   window.clearInterval(pollTimer);
   pollTimer = null;
+}
+
+function closeStream() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  if (streamTimeoutTimer) {
+    clearTimeout(streamTimeoutTimer);
+    streamTimeoutTimer = null;
+  }
 }
 
 function scheduleReconnect() {
@@ -88,13 +116,11 @@ function openStream() {
     handleStreamPayload(event.data);
   };
   eventSource.onerror = () => {
-    if (eventSource) {
-      eventSource.close();
-      eventSource = null;
-    }
+    closeStream();
     startPolling();
     scheduleReconnect();
   };
+  resetStreamTimeout();
 }
 
 export function startStatusStream() {

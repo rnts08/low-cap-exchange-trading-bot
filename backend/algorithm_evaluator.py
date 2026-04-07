@@ -8,6 +8,9 @@ from backend.training import record_training_metric
 
 
 class AlgorithmEvaluator:
+    SIGNAL_WEIGHT = 2.0
+    METRIC_WEIGHT = 1.0
+
     def __init__(
         self,
         metric_recorder: Callable[[str, str, float], None] | None = None,
@@ -23,7 +26,11 @@ class AlgorithmEvaluator:
         self.metric_recorder(pair, metric_name, score)
         current = self._best.get(pair)
         if current is None or score > current["score"]:
-            self._best[pair] = {"algorithm": algorithm, "score": score, "updated": time.time()}
+            self._best[pair] = {
+                "algorithm": algorithm,
+                "score": score,
+                "updated": time.time(),
+            }
             self.logger(
                 "algorithm_best_updated",
                 {"pair": pair, "algorithm": algorithm, "score": score},
@@ -40,15 +47,56 @@ class AlgorithmEvaluator:
     def _score(result: Dict[str, Any]) -> float:
         if not result:
             return 0.0
-        values = []
-        for value in result.values():
-            if isinstance(value, (int, float)):
-                values.append(abs(value))
+        signal_score = 0.0
+        signal_count = 0
+        metric_score = 0.0
+        metric_count = 0
+
+        signal_keywords = {
+            "buy",
+            "sell",
+            "hold",
+            "long",
+            "short",
+            "signal",
+            "action",
+            "direction",
+            "decision",
+        }
+        for key, value in result.items():
+            key_lower = str(key).lower()
+            if key_lower in signal_keywords or any(
+                kw in key_lower for kw in signal_keywords
+            ):
+                if isinstance(value, str):
+                    value_lower = value.lower()
+                    if value_lower in {"buy", "long", "bullish", "up"}:
+                        signal_score += 1.0
+                    elif value_lower in {"sell", "short", "bearish", "down"}:
+                        signal_score += 1.0
+                    elif value_lower in {"hold", "neutral", "wait"}:
+                        signal_score += 0.5
+                    signal_count += 1
+                elif isinstance(value, (int, float)):
+                    signal_score += abs(value) * 0.1
+                    signal_count += 1
+            elif isinstance(value, (int, float)):
+                metric_score += abs(value)
+                metric_count += 1
             elif isinstance(value, str):
                 try:
-                    values.append(abs(float(value)))
+                    metric_score += abs(float(value))
+                    metric_count += 1
                 except ValueError:
                     continue
-        if not values:
-            return 0.0
-        return sum(values) / len(values)
+
+        weighted = 0.0
+        if signal_count > 0:
+            weighted += (signal_score / signal_count) * AlgorithmEvaluator.SIGNAL_WEIGHT
+        if metric_count > 0:
+            weighted += (metric_score / metric_count) * AlgorithmEvaluator.METRIC_WEIGHT
+
+        total_weight = (
+            AlgorithmEvaluator.SIGNAL_WEIGHT + AlgorithmEvaluator.METRIC_WEIGHT
+        )
+        return weighted / 2.0 if total_weight > 0 else 0.0

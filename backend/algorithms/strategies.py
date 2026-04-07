@@ -29,7 +29,10 @@ class MarketMakingAlgorithm(Algorithm):
         return {
             "spread": spread,
             "mid": mid,
-            "volumes": {"bid": float(bids[0].get("quantity", 0)), "ask": float(asks[0].get("quantity", 0))},
+            "volumes": {
+                "bid": float(bids[0].get("quantity", 0)),
+                "ask": float(asks[0].get("quantity", 0)),
+            },
         }
 
 
@@ -47,7 +50,9 @@ class MomentumAlgorithm(Algorithm):
         trades = context.get("trades") or []
         if len(trades) < 2:
             return {}
-        prices = [float(t.get("price") or t.get("trade_price") or 0) for t in trades[-3:]]
+        prices = [
+            float(t.get("price") or t.get("trade_price") or 0) for t in trades[-3:]
+        ]
         if len(prices) < 2:
             return {}
         momentum = prices[-1] - prices[0]
@@ -202,3 +207,205 @@ class VolumeSpikeAlgorithm(Algorithm):
         side = (trades[-1].get("side") or "").lower()
         signal = "sell" if side.startswith("sell") else "buy"
         return {"spike_ratio": spike, "volume": latest, "signal": signal}
+
+
+@register_algorithm
+class ArbitrageAlgorithm(Algorithm):
+    name = "arbitrage"
+    description = "Detects cross-exchange price differences for potential arbitrage."
+    parameters = {
+        "min_price_diff": 0.005,
+        "min_volume": 0.001,
+    }
+
+    def analyze(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        exchanges = context.get("exchanges", {})
+        if len(exchanges) < 2:
+            return {}
+        prices = {}
+        for exchange, data in exchanges.items():
+            snapshot = data.get("snapshot", {})
+            bids = snapshot.get("bids") or []
+            asks = snapshot.get("asks") or []
+            if not bids or not asks:
+                continue
+            prices[exchange] = {
+                "bid": float(bids[0].get("price", 0)),
+                "ask": float(asks[0].get("price", 0)),
+                "bid_qty": float(bids[0].get("quantity", 0)),
+                "ask_qty": float(asks[0].get("quantity", 0)),
+            }
+        if len(prices) < 2:
+            return {}
+        opportunities = []
+        exchange_names = list(prices.keys())
+        for i, ex1 in enumerate(exchange_names):
+            for ex2 in exchange_names[i + 1 :]:
+                p1, p2 = prices[ex1], prices[ex2]
+                buy_ex = ex1 if p1["ask"] < p2["bid"] else ex2
+                sell_ex = ex2 if p1["ask"] < p2["bid"] else ex1
+                buy_price = min(p1["ask"], p2["ask"])
+                sell_price = max(p1["bid"], p2["bid"])
+                diff_pct = (sell_price - buy_price) / max(buy_price, 1e-6)
+                if diff_pct >= self.parameters["min_price_diff"]:
+                    opportunities.append(
+                        {
+                            "buy_exchange": buy_ex,
+                            "sell_exchange": sell_ex,
+                            "profit_pct": diff_pct,
+                            "buy_price": buy_price,
+                            "sell_price": sell_price,
+                        }
+                    )
+        if not opportunities:
+            return {}
+        best = max(opportunities, key=lambda x: x["profit_pct"])
+        return {
+            "action": "buy"
+            if best["buy_exchange"] != context.get("current_exchange")
+            else "sell",
+            "profit_pct": best["profit_pct"],
+            "buy_exchange": best["buy_exchange"],
+            "sell_exchange": best["sell_exchange"],
+        }
+
+
+@register_algorithm
+class BreakoutAlgorithm(Algorithm):
+    name = "breakout"
+    description = "Enters positions when price breaks key support/resistance levels."
+    parameters = {
+        "range_window": 10,
+        "breakout_threshold": 0.02,
+    }
+
+    def analyze(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        trades = list(context.get("trades") or [])
+        if len(trades) < self.parameters["range_window"]:
+            return {}
+        prices = []
+        for trade in trades:
+            price = trade.get("price") or trade.get("trade_price") or trade.get("rate")
+            if price is None:
+                continue
+            prices.append(float(price))
+        if len(prices) < self.parameters["range_window"]:
+            return {}
+        window = self.parameters["range_window"]
+        range_prices = prices[:-1][-window:] if len(prices) > 1 else prices[-window:]
+        current_price = prices[-1]
+        support = min(range_prices)
+        resistance = max(range_prices)
+        threshold = self.parameters["breakout_threshold"]
+        if current_price >= resistance * (1 + threshold):
+            return {
+                "action": "buy",
+                "breakout": "resistance",
+                "price": current_price,
+                "resistance": resistance,
+            }
+        if current_price <= support * (1 - threshold):
+            return {
+                "action": "sell",
+                "breakout": "support",
+                "price": current_price,
+                "support": support,
+            }
+        return {}
+        prices = []
+        for trade in trades:
+            price = trade.get("price") or trade.get("trade_price") or trade.get("rate")
+            if price is None:
+                continue
+            prices.append(float(price))
+        if len(prices) < self.parameters["range_window"]:
+            return {}
+        window = self.parameters["range_window"]
+        recent_prices = prices[-window:]
+        current_price = prices[-1]
+        support = min(recent_prices)
+        resistance = max(recent_prices)
+        threshold = self.parameters["breakout_threshold"]
+        if current_price >= resistance * (1 + threshold):
+            return {
+                "action": "buy",
+                "breakout": "resistance",
+                "price": current_price,
+                "resistance": resistance,
+            }
+        if current_price <= support * (1 - threshold):
+            return {
+                "action": "sell",
+                "breakout": "support",
+                "price": current_price,
+                "support": support,
+            }
+        return {}
+
+
+@register_algorithm
+class AdaptiveRLAlgorithm(Algorithm):
+    name = "adaptive_rl"
+    description = "Simple adaptive strategy using regime detection."
+    parameters = {
+        "volatility_window": 5,
+        "trend_threshold": 0.01,
+        "memory_size": 20,
+    }
+
+    def analyze(self, context: Dict[str, Any]) -> Dict[str, Any]:
+        trades = list(context.get("trades") or [])
+        snapshot = context.get("snapshot", {})
+        if len(trades) < self.parameters["volatility_window"]:
+            return {}
+        prices = []
+        for trade in trades:
+            price = trade.get("price") or trade.get("trade_price")
+            if price is None:
+                continue
+            prices.append(float(price))
+        if len(prices) < 3:
+            return {}
+        current_price = prices[-1]
+        avg_price = sum(prices) / len(prices)
+        volatility = self._compute_volatility(prices)
+        trend = (current_price - prices[0]) / max(prices[0], 1e-6)
+        regime = self._detect_regime(trend, volatility)
+        signal = self._generate_signal(regime, trend)
+        return {
+            "regime": regime,
+            "signal": signal,
+            "volatility": volatility,
+            "trend_pct": trend,
+            "current_price": current_price,
+            "avg_price": avg_price,
+        }
+
+    def _compute_volatility(self, prices):
+        if len(prices) < 2:
+            return 0.0
+        window = min(len(prices), self.parameters["volatility_window"])
+        recent = prices[-window:]
+        mean = sum(recent) / len(recent)
+        variance = sum((p - mean) ** 2 for p in recent) / len(recent)
+        return (variance**0.5) / max(mean, 1e-6)
+
+    def _detect_regime(self, trend, volatility):
+        if volatility > 0.05:
+            return "high_volatility"
+        if volatility > 0.02:
+            return "medium_volatility"
+        if abs(trend) > self.parameters["trend_threshold"]:
+            return "trending"
+        return "range_bound"
+
+    def _generate_signal(self, regime, trend):
+        if regime == "high_volatility":
+            return "hold"
+        if regime == "range_bound":
+            return "hold"
+        if trend > self.parameters["trend_threshold"]:
+            return "buy"
+        if trend < -self.parameters["trend_threshold"]:
+            return "sell"
+        return "hold"

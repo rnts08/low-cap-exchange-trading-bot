@@ -123,7 +123,7 @@ function renderSettingsBalances(target, status) {
       return `
         <div class="balance-exchange">
           <strong>${exchange}</strong>
-          <div class="asset-row">${assetRow || "<em>no assets</em>}</div>
+          <div class="asset-row">${assetRow || "<em>no assets</em>"}</div>
         </div>
       `;
     })

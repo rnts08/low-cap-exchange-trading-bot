@@ -131,10 +131,10 @@ function buildCoinDetails(status, exchange, token) {
     locked = Number(balanceData.locked || balanceData.hold || 0);
   }
   const relatedPairs = relatedPairsForToken(status, exchange, token);
-  const pair = relatedPairs.length ? relatedPairs[0] : null;
+  const pair = relatedPairs.length ? relatedPairs[selectedPairIndex] : null;
   const marketCacheKey = pair ? `${exchange}:${pair}` : null;
   const marketData = marketCacheKey ? marketDataCache[marketCacheKey] : null;
-  return { pairSummary, insightRows, ghostRows, tradeRows, analyticsRows, available, locked, marketData };
+  return { pairSummary, insightRows, ghostRows, tradeRows, analyticsRows, available, locked, marketData, relatedPairs, selectedPairIndex, pair };
 }
 
 function renderBalancesList(status) {
@@ -267,10 +267,19 @@ function renderCoinModal(status) {
 
   const ob = orderbookRows;
   const tb = tradebookRows;
+  const currentPair = details.pair;
+  const pairNav = details.relatedPairs.length > 1 ? `
+    <div class="pair-navigation">
+      <button type="button" class="pair-nav-btn" data-dir="-1">&#9664;</button>
+      <span class="current-pair">${escapeHtml(currentPair || "-")} (${details.selectedPairIndex + 1}/${details.relatedPairs.length})</span>
+      <button type="button" class="pair-nav-btn" data-dir="1">&#9654;</button>
+    </div>
+  ` : `<span class="current-pair">${escapeHtml(currentPair || "-")}</span>`;
   body.innerHTML = `
     <div class="coin-detail-grid">
       <article class="coin-detail-block">
         <h3>${escapeHtml(token)} on ${escapeHtml(exchangeLabel(status, exchange))}</h3>
+        ${pairNav}
         <p>Total: <strong>${totalBalance.toFixed(8)}</strong>${details.locked > 0 ? ` <span class="locked-badge">🔒 ${details.locked.toFixed(8)} locked</span>` : ''}</p>
         <p>Available: <strong>${details.available.toFixed(8)}</strong></p>
         <p class="stat-note">Mode: ${escapeHtml(status?.mode || "training")} · Training state: ${escapeHtml(status?.training?.state || "idle")}</p>
@@ -408,6 +417,9 @@ function renderCoinModal(status) {
     event.preventDefault();
     await saveCoinSettings(exchange, token, relatedPairs);
   });
+  body.querySelectorAll(".pair-nav-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => selectPair(parseInt(e.target.dataset.dir, 10)));
+  });
   modal.classList.remove("hidden-page");
 }
 
@@ -460,7 +472,17 @@ async function saveCoinSettings(exchange, token, relatedPairs) {
 
 function openCoinModal(exchange, token) {
   activeCoin = { exchange, token };
+  selectedPairIndex = 0;
   fetchMarketData(exchange, token);
+  renderCoinModal(latestStatus);
+}
+
+function selectPair(direction) {
+  if (!latestStatus || !activeCoin) return;
+  const pairs = relatedPairsForToken(latestStatus, activeCoin.exchange, activeCoin.token);
+  if (!pairs.length) return;
+  selectedPairIndex = (selectedPairIndex + direction + pairs.length) % pairs.length;
+  fetchMarketData(activeCoin.exchange, activeCoin.token);
   renderCoinModal(latestStatus);
 }
 
@@ -469,7 +491,7 @@ async function fetchMarketData(exchange, token) {
   if (!pairs.length) {
     return;
   }
-  const pair = pairs[0];
+  const pair = pairs[selectedPairIndex];
   const cacheKey = `${exchange}:${pair}`;
   if (marketDataCache[cacheKey]) {
     return;

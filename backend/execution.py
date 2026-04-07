@@ -10,7 +10,9 @@ from backend.orderbook import normalize_orderbook
 from backend.risk import evaluate_risk
 
 
-def plan_trade(client: ExchangeClient, pair: str, quantity: float, side: str, price: float) -> Dict[str, str]:
+def plan_trade(
+    client: ExchangeClient, pair: str, quantity: float, side: str, price: float
+) -> Dict[str, str]:
     """Create a trade plan entry and persist the snapshot."""
     snapshot = normalize_orderbook(client.fetch_orderbook(pair), pair=pair)
     write_market_snapshot(pair, snapshot)
@@ -48,9 +50,27 @@ def wake_execution_loop(
             apply_circuit_breakers(pair, duration_seconds=circuit_breaker_seconds)
             log_action("execution_blocked", {"pair": pair, "reason": "risk"})
             continue
-        trade_plan = plan_trade(client, pair, quantity=budget_per_pair / 10, side="buy", price=1.0)
+        orderbook = normalize_orderbook(client.fetch_orderbook(pair), pair=pair)
+        if not orderbook.get("bids") or not orderbook.get("asks"):
+            log_action("execution_skipped", {"pair": pair, "reason": "no_orderbook"})
+            continue
+        best_bid = orderbook["bids"][0]["price"]
+        best_ask = orderbook["asks"][0]["price"]
+        mid_price = (best_bid + best_ask) / 2
+        quantity = budget_per_pair / mid_price
+        trade_plan = plan_trade(
+            client, pair, quantity=quantity, side="buy", price=mid_price
+        )
         if not allow_live_orders:
-            log_action("execute_trade_skipped", {**trade_plan, "reason": "live_trading_disabled"})
+            log_action(
+                "execute_trade_skipped",
+                {**trade_plan, "reason": "live_trading_disabled"},
+            )
             continue
         log_action("execute_trade", trade_plan)
-        client.execute_order(pair, trade_plan["side"], float(trade_plan["price"]), float(trade_plan["quantity"]))
+        client.execute_order(
+            pair,
+            trade_plan["side"],
+            float(trade_plan["price"]),
+            float(trade_plan["quantity"]),
+        )
