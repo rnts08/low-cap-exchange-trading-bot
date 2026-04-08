@@ -56,6 +56,11 @@
 - KlingEx joins Nestex and Cexius inside the normalized exchange registry so the dashboard can collect tickers, snapshots, and balances from every authenticated provider the same way; connection failures are logged and the service keeps running so training doesn't stop when KlingEx is temporarily unreachable.
 - Training now catches per-pair errors inside the background loop and emits `training_pair_error` actions so other pairs keep collecting data even if one pair fails temporarily.
 - The UI now includes a dedicated Balances page where each positive token is clickable for a coin-specific modal showing exchange+coin details, algorithm/training history, ghost-trade alignment, and pair-selection settings for that coin.
+- Balances now show locked amounts separately (e.g., for training collateral) with a lock icon.
+- The coin details modal now displays exchange orderbook and tradebook data for the selected pair.
+- Use the pair navigation arrows in the coin modal to cycle between multiple trading pairs for the same token.
+- Algorithm scoring now weights trade signals (buy/sell/hold) higher than raw metrics for better signal detection.
+- The dashboard includes balance history sparkline charts and algorithm fit visualizations.
 
 ### Testing
 
@@ -70,3 +75,23 @@
 - After building/running the container, inspect logs via `docker compose logs --tail 20` to confirm the Nestex client started without errors and migrations completed.
 - Keep settings, migration, and audit documentation current before committing.
 - Commit changes with descriptive messages such as `feat: integrate Nestex APIs and docker stack` so future you can read what was done.
+
+### Adding new exchanges
+
+To add a new exchange:
+
+1. Create `backend/exchanges/<exchange>.py` implementing `ExchangeClient` from `backend/exchanges/base.py`
+2. Implement required methods: `fetch_orderbook`, `fetch_balances`, `fetch_tickers`, `execute_order`, `cancel_order`
+3. Register the exchange in the module using `register_exchange()` from `backend/api_client`
+4. Add tests in `tests/test_exchange_manager.py` using the `DummyClient` pattern
+
+### Adding new algorithms
+
+To add a new trading algorithm:
+
+1. Create a new class in `backend/algorithms/strategies.py` extending `Algorithm`
+2. Implement the `analyze(context)` method returning signal/metrics dict
+3. Decorate with `@register_algorithm`
+4. Add tests in `tests/test_algorithms.py`
+
+Available algorithm types include: market making, momentum, mean reversion, grid trading, volume spike, arbitrage, breakout, and adaptive RL.

@@ -60,16 +60,18 @@
 ## Remaining work
 - Execution mode completion (full `backend/execution.py` loop, circuit breakers, real find/trade integration without interrupting training)
 - Multi-algorithm tuning/comparison (configurable parameters per pair, reinforcement/adaptive strategies, highlight best-performing algorithms from `ALGORITHMS.md`)
-- Dashboard visuals expansion (mid-price/slippage line charts, P&L/balance history, algorithm-fit graphs, and recovered training outcome/audit visuals)
+- Dashboard visuals expansion (mid-price/slippage line charts, P&L/balance history, algorithm-fit graphs and recovered training outcome/audit visuals)
 - Integration/testing polish (multi-exchange regression tests, UI flow coverage, credentialed exchange simulation without hitting real DBs)
-- Documentation cleanup (clear onboarding/usage guide, instructions for adding exchanges/algorithms, final changelog updates)
+- Documentation cleanup (clear onboarding/usage guide, instructions for adding exchanges/algorithms)
 
 ## Bugs & Improvements (2026-04-07)
-- [ ] Fix Klingex exchange plugin - prices and balances returned with 1000x factor (e.g., 831880 instead of 0.00831880)
-- [ ] Fix execution quantity calculation in `execution.py:51` - budget_per_pair is passed but not used in trade calculation
-- [ ] Add SSE reconnection logic to frontend status_stream.js after 60-second timeout
-- [ ] Review drawdown risk logic in `risk.py` to ensure risk events match actual blocking behavior
-- [ ] Improve algorithm scoring in `algorithm_evaluator.py` to weight signals vs raw metrics
-- [ ] Add more algorithm implementations (arbitrage, breakout, RL from ALGORITHMS.md)
-- [ ] Implement adaptive/RL algorithm strategy for regime-switching markets
-- [ ] Add performance metrics tracking (execution time, latency)
+- [x] Fix Klingex exchange plugin - prices and balances returned with 1000x factor (e.g., 831880 instead of 0.00831880)
+- [x] Fix execution quantity calculation in `execution.py:51` - budget_per_pair is passed but not used in trade calculation
+- [x] Add SSE reconnection logic to frontend status_stream.js after 60-second timeout
+- [x] Review drawdown risk logic in `risk.py` to ensure risk events match actual blocking behavior
+- [x] Improve algorithm scoring in `algorithm_evaluator.py` to weight signals vs raw metrics
+- [x] Add more algorithm implementations (arbitrage, breakout, RL from ALGORITHMS.md)
+- [x] Implement adaptive/RL algorithm strategy for regime-switching markets
+- [x] Add performance metrics tracking (execution time, latency)
+- [x] Add circuit breaker tests for execution protection
+- [ ] Add performance metrics to status API for frontend display
