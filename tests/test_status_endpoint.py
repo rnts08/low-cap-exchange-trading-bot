@@ -71,6 +71,9 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
     monkeypatch.setattr(
         "backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01}
     )
+    monkeypatch.setattr(
+        "backend.server._build_analytics_summary", lambda: {"avg_slippage": 0.01}
+    )
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))

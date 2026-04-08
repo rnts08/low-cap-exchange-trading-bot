@@ -22,6 +22,7 @@ from backend.session_manager import track_mode_history
 from backend.exchange_manager import ExchangeManager
 from backend.training_manager import TrainingManager
 from backend.pair_utils import normalize_pair
+from backend.metrics import PerformanceTracker
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend"
 TRAINING_MANAGER = TrainingManager()
@@ -201,6 +202,7 @@ def _response_payload() -> Dict[str, Any]:
         },
         "recent_sessions": list(track_mode_history())[:5],
         "training": TRAINING_MANAGER.status_snapshot(),
+        "performance": PerformanceTracker().summary(),
     }
     return payload
 
