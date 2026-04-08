@@ -16,3 +16,15 @@ def test_normalize_exchange_name_handles_none():
     assert normalize_exchange_name("Nestex") == "nestex"
     assert normalize_exchange_name("  Cexius  ") == "cexius"
     assert normalize_exchange_name(None) is None
+
+
+def test_available_exchanges_includes_cexius():
+    entries = available_exchanges()
+    ids = {entry.id for entry in entries}
+    assert "cexius" in ids
+
+
+def test_normalize_exchange_name_case_insensitive():
+    assert normalize_exchange_name("KlingEx") == "klingex"
+    assert normalize_exchange_name("NESTEX") == "nestex"
+    assert normalize_exchange_name("Cexius") == "cexius"

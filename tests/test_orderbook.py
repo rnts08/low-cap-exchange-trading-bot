@@ -26,3 +26,29 @@ def test_normalize_orderbook_handles_array_levels():
     normalized = normalize_orderbook(raw)
     assert normalized["bids"][0] == {"price": 0.11, "quantity": 10.0}
     assert normalized["asks"][0] == {"price": 0.12, "quantity": 30.0}
+
+
+def test_best_prices_returns_none_for_empty_book():
+    normalized = {"bids": [], "asks": []}
+    bid, ask = best_prices(normalized)
+    assert bid is None
+    assert ask is None
+
+
+def test_normalize_orderbook_sorts_by_price():
+    raw = {
+        "pair": "ETH/USDT",
+        "bids": [
+            {"price": 105, "quantity": 1},
+            {"price": 100, "quantity": 5},
+            {"price": 103, "quantity": 2},
+        ],
+        "asks": [
+            {"price": 106, "quantity": 1},
+            {"price": 110, "quantity": 3},
+            {"price": 108, "quantity": 2},
+        ],
+    }
+    normalized = normalize_orderbook(raw)
+    assert normalized["bids"][0]["price"] == 105
+    assert normalized["asks"][0]["price"] == 106
