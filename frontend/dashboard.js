@@ -6,7 +6,7 @@ const DASHBOARD_HISTORY = {
   midByPair: new Map(),
   slippageSeries: [],
   cycleSuccessSeries: [],
-  balanceHistory: new Map(),
+  balanceHistory: [],
   seenSnapshots: new Set(),
   seenAnalytics: new Set(),
   seenCycles: new Set(),
