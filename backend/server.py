@@ -15,7 +15,7 @@ from backend.api_client import available_exchanges, normalize_exchange_name
 from backend.exchanges import cexius, nestex  # noqa: F401 to register exchange clients
 from backend.audit import fetch_recent_actions, log_action
 from backend.config import load_settings, persist_settings
-from backend.db_trading import get_trading_connection
+from backend.db_trading import get_trading_connection, get_order_history
 from backend.db_system import get_system_connection
 from backend.migrations import run_migrations
 from backend.session_manager import track_mode_history
@@ -204,6 +204,7 @@ def _response_payload() -> Dict[str, Any]:
         "recent_sessions": list(track_mode_history())[:5],
         "training": TRAINING_MANAGER.status_snapshot(),
         "performance": PerformanceTracker().summary(),
+        "orders": get_order_history(20),
     }
     return payload
 

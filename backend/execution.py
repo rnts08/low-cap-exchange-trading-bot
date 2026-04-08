@@ -4,14 +4,19 @@ from typing import Iterable, Dict
 
 from backend.audit import log_action
 from backend.circuit_breakers import apply_circuit_breakers, is_blocked
-from backend.db_trading import write_market_snapshot
+from backend.db_trading import write_market_snapshot, write_order, update_order_status
 from backend.exchanges.base import ExchangeClient
 from backend.orderbook import normalize_orderbook
 from backend.risk import evaluate_risk
 
 
 def plan_trade(
-    client: ExchangeClient, pair: str, quantity: float, side: str, price: float
+    client: ExchangeClient,
+    exchange: str,
+    pair: str,
+    quantity: float,
+    side: str,
+    price: float,
 ) -> Dict[str, str]:
     """Create a trade plan entry and persist the snapshot."""
     snapshot = normalize_orderbook(client.fetch_orderbook(pair), pair=pair)
@@ -28,6 +33,7 @@ def plan_trade(
 
 def wake_execution_loop(
     client: ExchangeClient,
+    exchange: str,
     pairs: Iterable[str],
     budget_per_pair: float,
     *,
@@ -59,7 +65,7 @@ def wake_execution_loop(
         mid_price = (best_bid + best_ask) / 2
         quantity = budget_per_pair / mid_price
         trade_plan = plan_trade(
-            client, pair, quantity=quantity, side="buy", price=mid_price
+            client, exchange, pair, quantity=quantity, side="buy", price=mid_price
         )
         if not allow_live_orders:
             log_action(
@@ -68,9 +74,26 @@ def wake_execution_loop(
             )
             continue
         log_action("execute_trade", trade_plan)
-        client.execute_order(
-            pair,
-            trade_plan["side"],
-            float(trade_plan["price"]),
-            float(trade_plan["quantity"]),
-        )
+        try:
+            result = client.execute_order(
+                pair,
+                trade_plan["side"],
+                float(trade_plan["price"]),
+                float(trade_plan["quantity"]),
+            )
+            order_id_str = result.get("order_id") if isinstance(result, dict) else None
+            db_order_id = write_order(
+                exchange=exchange,
+                pair=pair,
+                side=trade_plan["side"],
+                price=float(trade_plan["price"]),
+                quantity=float(trade_plan["quantity"]),
+                order_id=order_id_str,
+                raw=result,
+            )
+            log_action(
+                "order_placed",
+                {"order_id": db_order_id, "exchange_order_id": order_id_str},
+            )
+        except Exception as exc:
+            log_action("order_failed", {"pair": pair, "error": str(exc)})

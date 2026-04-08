@@ -52,6 +52,7 @@ def test_response_payload_includes_performance_metrics(monkeypatch):
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
     monkeypatch.setattr("backend.server._build_analytics_summary", lambda: {})
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.TRAINING_MANAGER",
         type("DummyTM", (), {"status_snapshot": lambda self: {}})(),

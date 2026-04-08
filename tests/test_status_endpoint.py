@@ -77,6 +77,7 @@ def test_status_endpoint_serves_normalized_json(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.get_trading_connection", lambda: DummyConnection()
     )
@@ -115,6 +116,7 @@ def test_ws_prices_returns_sse_payload_when_requested(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.get_trading_connection", lambda: DummyConnection()
     )
@@ -150,6 +152,7 @@ def test_ws_prices_returns_json_without_stream_param(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.get_trading_connection", lambda: DummyConnection()
     )
@@ -204,6 +207,7 @@ def test_status_reports_live_trading_disabled_by_default(monkeypatch):
     monkeypatch.setattr("backend.server._collect_job_statuses", lambda: [])
     monkeypatch.setattr("backend.server.fetch_recent_actions", lambda limit=20: [])
     monkeypatch.setattr("backend.server.track_mode_history", lambda: iter([]))
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.get_trading_connection", lambda: DummyConnection()
     )

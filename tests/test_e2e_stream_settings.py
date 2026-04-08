@@ -70,6 +70,7 @@ def _bootstrap_server(monkeypatch, config):
     monkeypatch.setattr(
         "backend.server.get_trading_connection", lambda: DummyConnection()
     )
+    monkeypatch.setattr("backend.server.get_order_history", lambda limit=20: [])
     monkeypatch.setattr(
         "backend.server.get_system_connection", lambda: DummyConnection()
     )

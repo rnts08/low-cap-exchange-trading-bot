@@ -10,7 +10,11 @@ from backend.execution import wake_execution_loop
 from backend.exchange_manager import ExchangeManager
 from backend.migrations import run_migrations
 from backend.session_manager import create_session_context, snapshot_session_state
-from backend.training import simulate_ghost_trades, compute_fee_slippage, compare_to_historical
+from backend.training import (
+    simulate_ghost_trades,
+    compute_fee_slippage,
+    compare_to_historical,
+)
 
 
 def ensure_settings() -> AppConfig:
@@ -27,8 +31,9 @@ def require_credentials(config: AppConfig) -> None:
         for creds in config.exchange_credentials.values()
     ):
         log_action("missing_credentials", {"mode": config.mode})
-        raise RuntimeError("At least one exchange requires API credentials before trading.")
-
+        raise RuntimeError(
+            "At least one exchange requires API credentials before trading."
+        )
 
 
 def run_training_session(duration_seconds: int = 60) -> None:
@@ -39,7 +44,10 @@ def run_training_session(duration_seconds: int = 60) -> None:
     contexts = list(manager.contexts())
     if not contexts:
         raise RuntimeError("No exchange clients are available for training.")
-    collectors = [DataCollector(ctx.client, ctx.pairs, config.training_interval) for ctx in contexts]
+    collectors = [
+        DataCollector(ctx.client, ctx.pairs, config.training_interval)
+        for ctx in contexts
+    ]
     for collector in collectors:
         collector.start()
     session_id = create_session_context(
@@ -64,7 +72,11 @@ def run_training_session(duration_seconds: int = 60) -> None:
         log_action("end_training_session", {"duration": time.time() - start})
         snapshot_session_state(
             session_id,
-            {"status": "completed", "duration": time.time() - start, "pairs": {ctx.name: ctx.pairs for ctx in contexts}},
+            {
+                "status": "completed",
+                "duration": time.time() - start,
+                "pairs": {ctx.name: ctx.pairs for ctx in contexts},
+            },
         )
 
 
@@ -87,6 +99,7 @@ def run_execution_session(duration_seconds: int = 60) -> None:
             for ctx in contexts:
                 wake_execution_loop(
                     ctx.client,
+                    ctx.name,
                     ctx.pairs,
                     config.budget_per_pair,
                     max_drawdown=config.max_drawdown,
@@ -99,7 +112,11 @@ def run_execution_session(duration_seconds: int = 60) -> None:
         log_action("end_execution_session", {"duration": time.time() - start})
         snapshot_session_state(
             session_id,
-            {"status": "completed", "duration": time.time() - start, "pairs": {ctx.name: ctx.pairs for ctx in contexts}},
+            {
+                "status": "completed",
+                "duration": time.time() - start,
+                "pairs": {ctx.name: ctx.pairs for ctx in contexts},
+            },
         )
 
 

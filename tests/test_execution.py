@@ -28,8 +28,9 @@ def test_wake_execution_loop_skips_live_orders_when_disabled(monkeypatch):
         "backend.execution.write_market_snapshot", lambda *args, **kwargs: None
     )
     monkeypatch.setattr("backend.execution.log_action", lambda *args, **kwargs: None)
+    monkeypatch.setattr("backend.execution.write_order", lambda **kwargs: 1)
     wake_execution_loop(
-        client, ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=False
+        client, "nestex", ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=False
     )
     assert client.executed == []
 
@@ -42,8 +43,9 @@ def test_wake_execution_loop_places_orders_when_enabled(monkeypatch):
         "backend.execution.write_market_snapshot", lambda *args, **kwargs: None
     )
     monkeypatch.setattr("backend.execution.log_action", lambda *args, **kwargs: None)
+    monkeypatch.setattr("backend.execution.write_order", lambda **kwargs: 1)
     wake_execution_loop(
-        client, ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=True
+        client, "nestex", ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=True
     )
     assert len(client.executed) == 1
     pair, side, price, quantity = client.executed[0]
@@ -59,9 +61,10 @@ def test_wake_execution_loop_uses_budget_for_quantity_calculation(monkeypatch):
         "backend.execution.write_market_snapshot", lambda *args, **kwargs: None
     )
     monkeypatch.setattr("backend.execution.log_action", lambda *args, **kwargs: None)
+    monkeypatch.setattr("backend.execution.write_order", lambda **kwargs: 1)
     budget = 100.0
     wake_execution_loop(
-        client, ("BTC/USDT",), budget_per_pair=budget, allow_live_orders=True
+        client, "nestex", ("BTC/USDT",), budget_per_pair=budget, allow_live_orders=True
     )
     pair, side, price, quantity = client.executed[0]
     expected_quantity = budget / price
@@ -87,7 +90,7 @@ def test_wake_execution_loop_skips_when_orderbook_empty(monkeypatch):
         lambda action, data: actions.append((action, data)),
     )
     wake_execution_loop(
-        client, ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=True
+        client, "nestex", ("BTC/USDT",), budget_per_pair=100.0, allow_live_orders=True
     )
     assert client.executed == []
     assert any(action == "execution_skipped" for action, _ in actions)
