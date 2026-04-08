@@ -736,3 +736,77 @@ section {
   border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 0.75rem;
 }
+
+/* About Page */
+#about-page {
+  margin: 1rem;
+  max-width: 800px;
+}
+
+.about-content h2 {
+  margin-top: 0;
+  color: #60a5fa;
+}
+
+.about-content h3 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  color: #94a3b8;
+}
+
+.crypto-addresses {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.crypto-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.crypto-label {
+  min-width: 100px;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.crypto-address {
+  background: rgba(15, 23, 42, 0.6);
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  word-break: break-all;
+  font-family: monospace;
+  color: #f1f5f9;
+}
+
+.license-box {
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.license-box p {
+  margin: 0.5rem 0;
+}
+
+.license-box ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.license-box li {
+  margin: 0.25rem 0;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.disclaimer {
+  margin-top: 1rem !important;
+  font-size: 0.85rem;
+  color: rgba(148, 163, 184, 0.7);
+  font-style: italic;
+}

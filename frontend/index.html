@@ -13,6 +13,7 @@
       <nav class="top-nav" aria-label="Primary">
         <button type="button" class="nav-button active" data-page="main">Dashboard</button>
         <button type="button" class="nav-button" data-page="balances">Balances</button>
+        <button type="button" class="nav-button" data-page="about">About</button>
       </nav>
       <div id="api-status"></div>
     </header>
@@ -22,6 +23,63 @@
       <section id="settings-panel"></section>
     </main>
     <section id="balances-page" class="app-page hidden-page"></section>
+    <section id="about-page" class="app-page hidden-page">
+      <div class="about-content">
+        <h2>About This Project</h2>
+        <p>This trading bot is developed in spare time and will remain free. Your support helps me continue development and polish it to a stable release.</p>
+        
+        <h3>Support the Project</h3>
+        <p>Donations are appreciated and go directly toward server costs and continued development:</p>
+        <div class="crypto-addresses">
+          <div class="crypto-item">
+            <span class="crypto-label">BTC:</span>
+            <code class="crypto-address">bc1qkmzc6d49fl0edyeynezwlrfqv486nmk6p5pmta</code>
+          </div>
+          <div class="crypto-item">
+            <span class="crypto-label">ETH/ERC-20:</span>
+            <code class="crypto-address">0xC13D012CdAae7978CAa0Ef5B1E30ac6e65e6b17F</code>
+          </div>
+          <div class="crypto-item">
+            <span class="crypto-label">LTC:</span>
+            <code class="crypto-address">ltc1q0ahxru7nwgey64agffr7x89swekj7sz8stqc6x</code>
+          </div>
+          <div class="crypto-item">
+            <span class="crypto-label">SOL:</span>
+            <code class="crypto-address">HB2o6q6vsW5796U5y7NxNqA7vYZW1vuQjpAHDo7FAMG8</code>
+          </div>
+          <div class="crypto-item">
+            <span class="crypto-label">XRP:</span>
+            <code class="crypto-address">rUW7Q64vR4PwDM3F27etd6ipxK8MtuxsFs</code>
+          </div>
+        </div>
+        
+        <h3>Test Tokens Needed</h3>
+        <p>Help test the implementation with the ordexnetwork by donating test tokens:</p>
+        <div class="crypto-addresses">
+          <div class="crypto-item">
+            <span class="crypto-label">OXC:</span>
+            <code class="crypto-address">oxc1q3psft0hvlslddyp8ktr3s737req7q8hrl0rkly</code>
+          </div>
+          <div class="crypto-item">
+            <span class="crypto-label">OXG:</span>
+            <code class="crypto-address">oxg1q34apjkn2yc6rsvuua98432ctqdrjh9hdkhpx0t</code>
+          </div>
+        </div>
+        
+        <h3>License</h3>
+        <div class="license-box">
+          <p><strong>Source-Available Non-Commercial License</strong></p>
+          <p>Copyright (c) 2026 Timh Bergstrom</p>
+          <p>This software is provided for <strong>non-commercial use only</strong>. You may use, copy, modify, and distribute the Software for non-commercial purposes, subject to:</p>
+          <ul>
+            <li>Including the above copyright notice and this permission notice in all copies</li>
+            <li>Providing clear attribution if you build upon this work</li>
+          </ul>
+          <p><strong>Commercial use</strong> requires prior written permission from the copyright holder. All commercial rights are reserved exclusively by the copyright holder.</p>
+          <p class="disclaimer">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.</p>
+        </div>
+      </div>
+    </section>
   </div>
   <script type="module" src="app.js"></script>
 </body>

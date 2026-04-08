@@ -7,13 +7,15 @@ import { startStatusStream } from "./status_stream.js";
 function initializeNavigation() {
   const mainPage = document.getElementById("main-page");
   const balancesPage = document.getElementById("balances-page");
+  const aboutPage = document.getElementById("about-page");
   const navButtons = Array.from(document.querySelectorAll(".nav-button"));
-  if (!mainPage || !balancesPage || !navButtons.length) {
+  if (!mainPage || !balancesPage || !aboutPage || !navButtons.length) {
     return;
   }
   const pages = {
     main: mainPage,
     balances: balancesPage,
+    about: aboutPage,
   };
   const showPage = (page) => {
     Object.entries(pages).forEach(([id, element]) => {

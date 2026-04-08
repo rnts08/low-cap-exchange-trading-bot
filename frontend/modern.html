@@ -151,6 +151,53 @@
       font-size: 0.7rem;
       margin-right: 4px;
     }
+    .crypto-addresses {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .crypto-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .crypto-label {
+      min-width: 100px;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+    .crypto-address {
+      background: rgba(15, 23, 42, 0.6);
+      padding: 0.4rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.8rem;
+      word-break: break-all;
+      font-family: monospace;
+      color: var(--text-primary);
+    }
+    .license-box {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .license-box p {
+      margin: 0.5rem 0;
+    }
+    .license-box ul {
+      margin: 0.5rem 0;
+      padding-left: 1.25rem;
+    }
+    .license-box li {
+      margin: 0.25rem 0;
+    }
+    .disclaimer {
+      margin-top: 1rem !important;
+      font-size: 0.85rem;
+      color: rgba(148, 163, 184, 0.7);
+      font-style: italic;
+    }
     .metric-row {
       display: flex;
       justify-content: space-between;
@@ -203,6 +250,11 @@
       <li class="nav-item">
         <button class="nav-link" data-bs-toggle="pill" data-page="settings" type="button">
           <i class="fas fa-cog me-1"></i> Settings
+        </button>
+      </li>
+      <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="pill" data-page="about" type="button">
+          <i class="fas fa-info-circle me-1"></i> About
         </button>
       </li>
     </ul>
@@ -272,6 +324,83 @@
       <div class="tab-pane fade" id="settings" role="tabpanel">
         <div id="settings-panel">
           <!-- Content will be rendered by settings_panel.js -->
+        </div>
+      </div>
+
+      <!-- About Tab -->
+      <div class="tab-pane fade" id="about" role="tabpanel">
+        <div class="row justify-content-center">
+          <div class="col-12 col-lg-8">
+            <div class="card-custom card mb-4">
+              <div class="card-header">
+                <i class="fas fa-heart me-2"></i>Support the Project
+              </div>
+              <div class="card-body">
+                <p>This trading bot is developed in spare time and will remain free. Your support helps me continue development and polish it to a stable release.</p>
+                <p class="mb-3">Donations are appreciated and go directly toward server costs and continued development:</p>
+                <div class="crypto-addresses">
+                  <div class="crypto-item">
+                    <span class="crypto-label">BTC:</span>
+                    <code class="crypto-address">bc1qkmzc6d49fl0edyeynezwlrfqv486nmk6p5pmta</code>
+                  </div>
+                  <div class="crypto-item">
+                    <span class="crypto-label">ETH/ERC-20:</span>
+                    <code class="crypto-address">0xC13D012CdAae7978CAa0Ef5B1E30ac6e65e6b17F</code>
+                  </div>
+                  <div class="crypto-item">
+                    <span class="crypto-label">LTC:</span>
+                    <code class="crypto-address">ltc1q0ahxru7nwgey64agffr7x89swekj7sz8stqc6x</code>
+                  </div>
+                  <div class="crypto-item">
+                    <span class="crypto-label">SOL:</span>
+                    <code class="crypto-address">HB2o6q6vsW5796U5y7NxNqA7vYZW1vuQjpAHDo7FAMG8</code>
+                  </div>
+                  <div class="crypto-item">
+                    <span class="crypto-label">XRP:</span>
+                    <code class="crypto-address">rUW7Q64vR4PwDM3F27etd6ipxK8MtuxsFs</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-custom card mb-4">
+              <div class="card-header">
+                <i class="fas fa-flask me-2"></i>Test Tokens Needed
+              </div>
+              <div class="card-body">
+                <p class="mb-3">Help test the implementation with the ordexnetwork by donating test tokens:</p>
+                <div class="crypto-addresses">
+                  <div class="crypto-item">
+                    <span class="crypto-label">OXC:</span>
+                    <code class="crypto-address">oxc1q3psft0hvlslddyp8ktr3s737req7q8hrl0rkly</code>
+                  </div>
+                  <div class="crypto-item">
+                    <span class="crypto-label">OXG:</span>
+                    <code class="crypto-address">oxg1q34apjkn2yc6rsvuua98432ctqdrjh9hdkhpx0t</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-custom card">
+              <div class="card-header">
+                <i class="fas fa-file-contract me-2"></i>License
+              </div>
+              <div class="card-body">
+                <div class="license-box">
+                  <p><strong>Source-Available Non-Commercial License</strong></p>
+                  <p class="text-muted">Copyright (c) 2026 Timh Bergstrom</p>
+                  <p>This software is provided for <strong>non-commercial use only</strong>. You may use, copy, modify, and distribute the Software for non-commercial purposes, subject to:</p>
+                  <ul class="text-muted">
+                    <li>Including the above copyright notice and this permission notice in all copies</li>
+                    <li>Providing clear attribution if you build upon this work</li>
+                  </ul>
+                  <p><strong>Commercial use</strong> requires prior written permission from the copyright holder. All commercial rights are reserved exclusively by the copyright holder.</p>
+                  <p class="disclaimer">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

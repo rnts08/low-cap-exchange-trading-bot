@@ -1,5 +1,11 @@
 # Low-Cap Exchange Trade Bot
 
+## Screenshots
+
+| Dashboard | Trading & Analytics | Coin Details |
+|-----------|---------------------|--------------|
+| ![Dashboard](dash1.jpg) | ![Trading](dash2.jpg) | ![Coin Details](coindetails1.jpg) |
+
 ## Feature highlights
 - **Multi-exchange normalization** – Nestex, Klingex, and Cexius share the same exchange registry/throttled clients so every balance, ticker, and trade appears in the same format.
 - **Training-first insights** – The dashboard receives `pair_summary`, `exchange_summary`, and `insight_history` along with analytics/slippage snapshots so you can compare algorithm fit, exchange coverage, and insight volume without extra APIs.
@@ -7,6 +13,21 @@
 - **Coin-level balance drilldown** – A dedicated Balances page lists every positive token per exchange; clicking a token opens a modal with coin-scoped training insights, ghost-vs-real comparisons, recent trades, analytics, and pair-level settings.
 - **Pluggable algorithms + evaluator** – Strategies under `backend/algorithms/` emit normalized results, `AlgorithmEvaluator` scores them per pair, and training collects insights over every selected market to tune the next cycle.
 - **Safety + persistence** – Settings are persisted to `system.db`, training snapshots/analytics go to `trading.db`, and Docker compose with named volumes keeps data between restarts while the logs/changelog capture every update.
+
+## Support the project
+This project is done in my spare time and will be available for free, so donating and supporting the project will help me finish and polish it to a working and stable point.
+
+    * BTC: bc1qkmzc6d49fl0edyeynezwlrfqv486nmk6p5pmta
+    * ETH/ERC-20: 0xC13D012CdAae7978CAa0Ef5B1E30ac6e65e6b17F
+    * LTC: ltc1q0ahxru7nwgey64agffr7x89swekj7sz8stqc6x
+    * SOL: HB2o6q6vsW5796U5y7NxNqA7vYZW1vuQjpAHDo7FAMG8
+    * XRP: rUW7Q64vR4PwDM3F27etd6ipxK8MtuxsFs
+
+To help me test the current implementation with the ordexnetwork, you can help by donating tokens that will be used for testing and refining the system. 
+
+    * OXC: oxc1q3psft0hvlslddyp8ktr3s737req7q8hrl0rkly
+    * OXG: oxg1q34apjkn2yc6rsvuua98432ctqdrjh9hdkhpx0t
+
 
 ## Local development with Docker
 

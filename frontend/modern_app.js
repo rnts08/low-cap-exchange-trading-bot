@@ -17,6 +17,7 @@ function initializeNavigation() {
     trading: document.getElementById("trading"),
     balances: document.getElementById("balances"),
     settings: document.getElementById("settings"),
+    about: document.getElementById("about"),
   };
 
   const showPage = (page) => {
