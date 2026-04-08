@@ -74,4 +74,6 @@
 - [x] Implement adaptive/RL algorithm strategy for regime-switching markets
 - [x] Add performance metrics tracking (execution time, latency)
 - [x] Add circuit breaker tests for execution protection
-- [ ] Add performance metrics to status API for frontend display
+- [x] Add performance metrics to status API for frontend display
+- [x] Add per-pair algorithm parameter configuration
+- [x] Add real trade execution with order tracking

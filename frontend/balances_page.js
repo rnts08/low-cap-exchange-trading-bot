@@ -516,7 +516,7 @@ function closeCoinModal() {
   modal?.classList.add("hidden-page");
 }
 
-function renderBalancesPage(status) {
+export function renderBalancesPage(status) {
   latestStatus = status;
   if (!status) {
     return;

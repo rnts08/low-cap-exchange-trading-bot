@@ -5,10 +5,37 @@ services:
       - "8000:8000"
     volumes:
       - data:/app/data
-    environment:
-      - NESTEX_API_KEY=${NESTEX_API_KEY:-}
-      - NESTEX_API_SECRET=${NESTEX_API_SECRET:-}
     restart: unless-stopped
+    stop_grace_period: 10s
+
+  # Backup service (run with: docker-compose --profile maintenance up -d backup)
+  # Creates timestamped backup: ./backups/system_YYYYMMDD_HHMMSS.db
+  backup:
+    image: alpine:latest
+    volumes:
+      - data:/app/data:ro
+      - ./backups:/backup
+    command: >
+      sh -c "mkdir -p /backup && cp /app/data/system.db /backup/system_$$(date +%Y%m%d_%H%M%S).db && ls -la /backup"
+    profiles:
+      - maintenance
+
+  # Restore service (run with: docker-compose --profile maintenance up -d restore)
+  # Lists available backups - copy manually to restore
+  restore:
+    image: alpine:latest
+    volumes:
+      - data:/app/data
+      - ./backups:/backup:ro
+    command: sh -c "echo 'Available backups:' && ls -la /backup/*.db 2>/dev/null || echo 'No backups found'"
+    profiles:
+      - maintenance
 
 volumes:
   data:
+    name: trade_bot_data
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PWD}/data

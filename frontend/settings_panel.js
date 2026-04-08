@@ -553,7 +553,7 @@ function attachSettingsHandlers(panel) {
   });
 }
 
-async function refreshSettingsPanel(message = "") {
+export async function refreshSettingsPanel(message = "") {
   const target = document.getElementById("settings-panel");
   if (!target) return;
   const status = await fetchStatus();

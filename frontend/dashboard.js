@@ -815,11 +815,39 @@ function formatAuditDetail(detail) {
   return entries.length ? `<div class="audit-detail-row">${entries.join(" · ")}</div>` : "";
 }
 
-function refreshDashboard(status) {
+export function refreshDashboard(status) {
   if (!status) {
     return;
   }
   recordStatusHistory(status);
+
+  const modeEl = document.getElementById("stat-mode");
+  const stateEl = document.getElementById("stat-state");
+  const pairsEl = document.getElementById("stat-pairs");
+  const balanceEl = document.getElementById("stat-balance");
+  
+  if (modeEl) modeEl.textContent = status?.mode ?? "-";
+  if (stateEl) {
+    const training = status?.training || {};
+    const state = training?.state ?? "idle";
+    const paused = training?.paused ? " (paused)" : "";
+    stateEl.textContent = state + paused;
+  }
+  if (pairsEl) pairsEl.textContent = status?.available_pairs?.length ?? 0;
+  if (balanceEl) {
+    const balances = status?.balances || {};
+    let total = 0;
+    Object.values(balances).forEach((assets) => {
+      Object.values(assets || {}).forEach((data) => {
+        let amount = 0;
+        if (typeof data === "number") amount = Number(data);
+        else if (typeof data === "object" && data !== null) amount = Number(data.available || data.balance || 0) + Number(data.locked || data.hold || 0);
+        total += amount;
+      });
+    });
+    balanceEl.textContent = "$" + total.toFixed(2);
+  }
+
   const trainingProgressTarget = document.getElementById("training-progress");
   const trainingOutcomeTarget = document.getElementById("training-outcome");
   const analyticsTarget = document.getElementById("analytics-summary");
@@ -875,41 +903,117 @@ export async function initializeDashboard() {
   const dashboard = document.getElementById("dashboard");
   if (!dashboard) return;
   dashboard.innerHTML = `
-    <div class="panel-grid">
-      <div id="training-progress"></div>
-      <div id="training-outcome"></div>
-      <div id="analytics-summary"></div>
+    <!-- Quick Stats Row -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="card-custom card h-100">
+          <div class="card-body text-center">
+            <div class="stat-icon text-primary mb-2"><i class="fas fa-robot fa-2x"></i></div>
+            <div class="stat-value" id="stat-mode">-</div>
+            <div class="stat-label">Mode</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom card h-100">
+          <div class="card-body text-center">
+            <div class="stat-icon text-success mb-2"><i class="fas fa-circle fa-2x"></i></div>
+            <div class="stat-value" id="stat-state">-</div>
+            <div class="stat-label">Training State</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom card h-100">
+          <div class="card-body text-center">
+            <div class="stat-icon text-warning mb-2"><i class="fas fa-chart-line fa-2x"></i></div>
+            <div class="stat-value" id="stat-pairs">0</div>
+            <div class="stat-label">Markets Tracked</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom card h-100">
+          <div class="card-body text-center">
+            <div class="stat-icon text-info mb-2"><i class="fas fa-money-bill-wave fa-2x"></i></div>
+            <div class="stat-value" id="stat-balance">$0</div>
+            <div class="stat-label">Total Balance</div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="cycle-health"></div>
-      <div id="failure-summary"></div>
-      <div id="ghost-alignment"></div>
+
+    <!-- Training Status Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="mode-control"></div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="cycle-health"></div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="pair-trends"></div>
-      <div id="cycle-timeline"></div>
-      <div id="mode-control"></div>
+
+    <!-- Performance Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="training-progress"></div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="training-outcome"></div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="analytics-summary"></div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="exchange-coverage"></div>
-      <div id="pair-insights"></div>
-      <div id="insight-timeline"></div>
+
+    <!-- Exchange Coverage Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="exchange-coverage"></div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="balance-history"></div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="status-grid"></div>
-      <div id="exchange-summary"></div>
-      <div id="algorithm-fit"></div>
+
+    <!-- Pair Insights Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="pair-insights"></div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="algorithm-fit"></div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="algorithm-scores"></div>
-      <div id="pnl-summary"></div>
-      <div id="balance-history"></div>
+
+    <!-- Trends Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="pair-trends"></div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="cycle-timeline"></div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="card-custom card h-100" id="insight-timeline"></div>
+      </div>
     </div>
-    <div class="panel-grid">
-      <div id="algorithm-insights"></div>
+
+    <!-- P&L and Ghost Trade Section -->
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="pnl-summary"></div>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="card-custom card h-100" id="ghost-alignment"></div>
+      </div>
     </div>
-    <div class="panel-grid full-width-row">
-      <div id="audit-log" class="audit-log full-width-card"></div>
+
+    <!-- Audit Log Section -->
+    <div class="row g-4">
+      <div class="col-12">
+        <div class="card-custom card" id="audit-log"></div>
+      </div>
     </div>
   `;
   startStatusStream();

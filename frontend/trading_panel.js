@@ -144,7 +144,7 @@ function renderGhostTradeReview(target, status) {
   `;
 }
 
-function refreshTradingPanel(status) {
+export function refreshTradingPanel(status) {
   const panel = document.getElementById("trading-panel");
   if (!panel || !status) return;
   const tradesSection = panel.querySelector("#trades-section");
