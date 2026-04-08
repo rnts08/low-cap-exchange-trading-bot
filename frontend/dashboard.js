@@ -6,6 +6,7 @@ const DASHBOARD_HISTORY = {
   midByPair: new Map(),
   slippageSeries: [],
   cycleSuccessSeries: [],
+  balanceHistory: new Map(),
   seenSnapshots: new Set(),
   seenAnalytics: new Set(),
   seenCycles: new Set(),
@@ -138,6 +139,43 @@ function recordStatusHistory(status) {
       appendBounded(DASHBOARD_HISTORY.cycleSuccessSeries, successRate);
     }
   }
+  recordBalanceHistory(status);
+}
+
+function recordBalanceHistory(status) {
+  const balances = status?.balances || {};
+  let totalBalance = 0;
+  Object.values(balances).forEach((assets) => {
+    Object.values(assets || {}).forEach((data) => {
+      let amount = 0;
+      if (typeof data === "number") {
+        amount = Number(data);
+      } else if (typeof data === "object" && data !== null) {
+        amount = Number(data.available || data.balance || 0) + Number(data.locked || data.hold || 0);
+      }
+      totalBalance += amount;
+    });
+  });
+  if (totalBalance > 0) {
+    appendBounded(DASHBOARD_HISTORY.balanceHistory, totalBalance);
+  }
+}
+
+function renderBalanceHistoryChart(target, status) {
+  if (!target) return;
+  const history = DASHBOARD_HISTORY.balanceHistory || [];
+  const chart = buildSparkline(history);
+  const current = history.length > 0 ? history[history.length - 1] : 0;
+  const start = history.length > 0 ? history[0] : 0;
+  const change = start > 0 ? ((current - start) / start) * 100 : 0;
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Balance history</h3>
+      <p>Current: <strong>${formatDecimal(current)}</strong></p>
+      <p class="stat-note">Change: ${change >= 0 ? "+" : ""}${change.toFixed(2)}%</p>
+      ${chart || "<p>No balance history yet.</p>"}
+    </article>
+  `;
 }
 
 function selectPrimaryPair(status) {
@@ -613,6 +651,40 @@ function renderAlgorithmScores(target, status) {
   `;
 }
 
+function renderAlgorithmFitChart(target, status) {
+  if (!target) return;
+  const insights = status?.training?.insight_history || [];
+  const scoresByAlgo = {};
+  insights.forEach((entry) => {
+    const algo = entry.algorithm || "unknown";
+    const score = Number(entry.result?.score) || 0;
+    if (!scoresByAlgo[algo]) {
+      scoresByAlgo[algo] = [];
+    }
+    scoresByAlgo[algo].push(score);
+  });
+  const algoEntries = Object.entries(scoresByAlgo)
+    .map(([algo, scores]) => ({
+      algo,
+      avg: scores.reduce((a, b) => a + b, 0) / scores.length,
+      latest: scores[scores.length - 1],
+    }))
+    .sort((a, b) => b.avg - a.avg)
+    .slice(0, 5);
+  const chartData = algoEntries.map((e) => e.latest);
+  const chart = buildSparkline(chartData);
+  const rows = algoEntries
+    .map((e) => `<li><strong>${e.algo}</strong>: avg ${e.avg.toFixed(4)} · latest ${e.latest.toFixed(4)}</li>`)
+    .join("");
+  target.innerHTML = `
+    <article class="stat-card chart-card">
+      <h3>Algorithm fit</h3>
+      ${chart || "<p>Collecting data...</p>"}
+      <ul class="analytics-list compact">${rows || "<li>No algorithm data yet.</li>"}</ul>
+    </article>
+  `;
+}
+
 function renderPnLOverview(target, status) {
   if (!target) return;
   const trades = status?.recent_trades || [];
@@ -764,10 +836,12 @@ function refreshDashboard(status) {
   const pnlTarget = document.getElementById("pnl-summary");
   const portfolioTarget = document.getElementById("portfolio-chart");
   const scoreTarget = document.getElementById("algorithm-scores");
+  const fitTarget = document.getElementById("algorithm-fit");
   const timelineTarget = document.getElementById("insight-timeline");
   const jobTarget = document.getElementById("job-status");
   const insightsTarget = document.getElementById("algorithm-insights");
   const auditTarget = document.getElementById("audit-log");
+  const balanceHistoryTarget = document.getElementById("balance-history");
   renderTrainingProgress(trainingProgressTarget, status);
   renderTrainingOutcome(trainingOutcomeTarget, status);
   renderAnalyticsSummary(analyticsTarget, status);
@@ -781,7 +855,10 @@ function refreshDashboard(status) {
   renderModeControl(modeTarget, status);
   renderStatusGrid(statusTarget, status);
   renderExchangeSummary(exchangeTarget, status);
+  renderAlgorithmFitChart(fitTarget, status);
+  renderAlgorithmScores(scoreTarget, status);
   renderPnLOverview(pnlTarget, status);
+  renderBalanceHistoryChart(balanceHistoryTarget, status);
   renderPortfolioChart(portfolioTarget, status);
   renderAlgorithmScores(scoreTarget, status);
   renderInsightTimeline(timelineTarget, status);
@@ -821,12 +898,12 @@ export async function initializeDashboard() {
     <div class="panel-grid">
       <div id="status-grid"></div>
       <div id="exchange-summary"></div>
-      <div id="algorithm-scores"></div>
+      <div id="algorithm-fit"></div>
     </div>
     <div class="panel-grid">
+      <div id="algorithm-scores"></div>
       <div id="pnl-summary"></div>
-      <div id="portfolio-chart"></div>
-      <div id="job-status"></div>
+      <div id="balance-history"></div>
     </div>
     <div class="panel-grid">
       <div id="algorithm-insights"></div>
