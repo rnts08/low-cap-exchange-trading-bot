@@ -190,6 +190,7 @@ def _response_payload() -> Dict[str, Any]:
             "enabled_pairs": {
                 name: list(pairs) for name, pairs in config.enabled_pairs.items()
             },
+            "algorithm_params": config.algorithm_params,
             "supported_exchanges": [asdict(entry) for entry in available_exchanges()],
             "budget_per_pair": config.budget_per_pair,
             "max_drawdown": config.max_drawdown,
@@ -519,6 +520,11 @@ class TradingStatusHandler(BaseHTTPRequestHandler):
                 continue
             setattr(config, key, parsed)
             updated[key] = parsed
+        if "algorithm_params" in payload and isinstance(
+            payload["algorithm_params"], dict
+        ):
+            config.algorithm_params = payload["algorithm_params"]
+            updated["algorithm_params"] = config.algorithm_params
         persist_settings(config)
         with _EXCHANGE_CACHE_LOCK:
             _EXCHANGE_CACHE["timestamp"] = 0.0

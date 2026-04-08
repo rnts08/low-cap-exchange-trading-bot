@@ -19,6 +19,9 @@ class AppConfig:
     enabled_pairs: Dict[str, Tuple[str, ...]] = field(
         default_factory=lambda: {"nestex": ("NEX/USDT",)}
     )
+    algorithm_params: Dict[str, Dict[str, Dict[str, Any]]] = field(
+        default_factory=lambda: {}
+    )
     budget_per_pair: float = 100.0
     max_drawdown: float = 5.0
     retention_days: int = 30
@@ -57,7 +60,10 @@ def persist_settings(config: AppConfig) -> None:
         )
     conn.commit()
     conn.close()
-    log_action("persist_settings", {field: getattr(config, field) for field in config.__dataclass_fields__})
+    log_action(
+        "persist_settings",
+        {field: getattr(config, field) for field in config.__dataclass_fields__},
+    )
 
 
 def _cast_value(key: str, raw_value: str) -> Any:
@@ -90,6 +96,9 @@ def _sanitize_enabled_exchanges(value: Iterable[str] | None) -> Tuple[str, ...]:
     from backend.api_client import normalize_exchange_name
 
     normalized = tuple(
-        filter(None, (normalize_exchange_name(item) for item in value if isinstance(item, str)))
+        filter(
+            None,
+            (normalize_exchange_name(item) for item in value if isinstance(item, str)),
+        )
     )
     return normalized or ("nestex",)

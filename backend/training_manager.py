@@ -13,7 +13,11 @@ from backend.exchange_manager import ExchangeManager
 from backend.pair_utils import normalize_pair
 from backend.retention import purge_old_snapshots
 from backend.session_manager import create_session_context, snapshot_session_state
-from backend.training import compare_to_historical, compute_fee_slippage, simulate_ghost_trades
+from backend.training import (
+    compare_to_historical,
+    compute_fee_slippage,
+    simulate_ghost_trades,
+)
 
 
 class TrainingManager:
@@ -36,7 +40,11 @@ class TrainingManager:
         self._last_cycle_summary: Dict[str, Any] = {}
         self._last_retention_run: float = 0.0
         self._ghost_trades: List[Dict[str, Any]] = []
-        self._ghost_alignment: Dict[str, int] = {"matches": 0, "mismatches": 0, "unknown": 0}
+        self._ghost_alignment: Dict[str, int] = {
+            "matches": 0,
+            "mismatches": 0,
+            "unknown": 0,
+        }
         self._evaluator = AlgorithmEvaluator()
 
     def start(self) -> None:
@@ -82,7 +90,9 @@ class TrainingManager:
     def _run(self) -> None:
         while not self._stop_event.is_set():
             config = load_settings()
-            if not any(creds.get("api_key") for creds in config.exchange_credentials.values()):
+            if not any(
+                creds.get("api_key") for creds in config.exchange_credentials.values()
+            ):
                 self._state = "waiting_credentials"
                 self._session_id = None
                 self._context_pairs = {}
@@ -118,8 +128,12 @@ class TrainingManager:
                 per_exchange: Dict[str, Dict[str, int]] = {}
                 for ctx in contexts:
                     trades = ctx.client.fetch_trades() or []
-                    self._record_exchange_summary(ctx.name, ctx.pairs, len(trades), cycle_started)
-                    bucket = per_exchange.setdefault(ctx.name, {"pairs": 0, "processed": 0, "failed": 0})
+                    self._record_exchange_summary(
+                        ctx.name, ctx.pairs, len(trades), cycle_started
+                    )
+                    bucket = per_exchange.setdefault(
+                        ctx.name, {"pairs": 0, "processed": 0, "failed": 0}
+                    )
                     for pair in ctx.pairs:
                         total_pairs += 1
                         bucket["pairs"] += 1
@@ -128,9 +142,13 @@ class TrainingManager:
                             ghost = simulate_ghost_trades(snapshot)
                             compute_fee_slippage([ghost])
                             list(compare_to_historical(pair, threshold=0.02))
-                            insights = self._apply_algorithms(ctx.name, pair, snapshot, trades)
+                            insights = self._apply_algorithms(
+                                ctx.name, pair, snapshot, trades
+                            )
                             latest_trade = self._latest_trade_for_pair(trades, pair)
-                            self._record_ghost_trade_event(ctx.name, pair, ghost, insights, latest_trade)
+                            self._record_ghost_trade_event(
+                                ctx.name, pair, ghost, insights, latest_trade
+                            )
                             processed_pairs += 1
                             bucket["processed"] += 1
                         except Exception as exc:
@@ -139,7 +157,11 @@ class TrainingManager:
                             bucket["failed"] += 1
                             log_action(
                                 "training_pair_error",
-                                {"exchange": ctx.name, "pair": pair, "error": self._last_error},
+                                {
+                                    "exchange": ctx.name,
+                                    "pair": pair,
+                                    "error": self._last_error,
+                                },
                             )
                             continue
                 if failed_pairs == 0:
@@ -156,7 +178,10 @@ class TrainingManager:
                 if self._session_id:
                     snapshot_session_state(
                         self._session_id,
-                        {"last_cycle": self._last_cycle, "cycle_summary": self._last_cycle_summary},
+                        {
+                            "last_cycle": self._last_cycle,
+                            "cycle_summary": self._last_cycle_summary,
+                        },
                     )
                 self._run_retention(config.retention_days, cycle_started)
                 time.sleep(config.training_interval)
@@ -182,18 +207,43 @@ class TrainingManager:
         if retention_days <= 0:
             return
         # Avoid aggressive delete loops while still enforcing retention regularly.
-        if self._last_retention_run and (cycle_started - self._last_retention_run) < 300:
+        if (
+            self._last_retention_run
+            and (cycle_started - self._last_retention_run) < 300
+        ):
             return
         purge_old_snapshots(retention_days)
         self._last_retention_run = cycle_started
 
     def _apply_algorithms(
-        self, exchange: str, pair: str, snapshot: Dict[str, Any], trades: Iterable[Dict[str, Any]]
+        self,
+        exchange: str,
+        pair: str,
+        snapshot: Dict[str, Any],
+        trades: Iterable[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
-        context = {"exchange": exchange, "pair": pair, "snapshot": snapshot, "trades": trades}
+        config = load_settings()
+        custom_params = config.algorithm_params.get(exchange, {}).get(pair, {})
+        context = {
+            "exchange": exchange,
+            "pair": pair,
+            "snapshot": snapshot,
+            "trades": trades,
+        }
         recommendations: List[Dict[str, Any]] = []
         for algorithm in self._algorithms:
+            if custom_params.get(algorithm.name):
+                algorithm.parameters = {
+                    **algorithm.parameters,
+                    **custom_params[algorithm.name],
+                }
             result = algorithm.analyze(context)
+            if custom_params.get(algorithm.name):
+                algorithm.parameters = {
+                    k: v
+                    for k, v in algorithm.parameters.items()
+                    if k not in custom_params.get(algorithm.name, {})
+                }
             if not result:
                 continue
             score = self._evaluator.evaluate(pair, algorithm.name, result)
@@ -205,7 +255,9 @@ class TrainingManager:
                 "timestamp": time.time(),
             }
             self._record_insight(insight)
-            self._update_pair_summary(exchange, pair, algorithm.name, score, insight["timestamp"], result)
+            self._update_pair_summary(
+                exchange, pair, algorithm.name, score, insight["timestamp"], result
+            )
             recommendations.append(
                 {
                     "algorithm": algorithm.name,
@@ -215,7 +267,9 @@ class TrainingManager:
             )
         return recommendations
 
-    def _record_exchange_summary(self, name: str, pairs: Tuple[str, ...], trade_count: int, timestamp: float) -> None:
+    def _record_exchange_summary(
+        self, name: str, pairs: Tuple[str, ...], trade_count: int, timestamp: float
+    ) -> None:
         self._exchange_summary[name] = {
             "pairs_tracked": len(pairs or ()),
             "last_cycle": timestamp,
@@ -258,20 +312,32 @@ class TrainingManager:
                 return value.lower()
         return "hold"
 
-    def _latest_trade_for_pair(self, trades: Iterable[Dict[str, Any]], pair: str) -> Dict[str, Any] | None:
+    def _latest_trade_for_pair(
+        self, trades: Iterable[Dict[str, Any]], pair: str
+    ) -> Dict[str, Any] | None:
         normalized_pair = normalize_pair(pair)
         for trade in reversed(list(trades or [])):
             trade_pair = normalize_pair(
-                trade.get("pair") or trade.get("market") or trade.get("symbol") or trade.get("ticker")
+                trade.get("pair")
+                or trade.get("market")
+                or trade.get("symbol")
+                or trade.get("ticker")
             )
             if trade_pair != normalized_pair:
                 continue
             side = str(trade.get("side") or trade.get("type") or "").lower()
             return {
                 "side": side if side in {"buy", "sell"} else "unknown",
-                "price": trade.get("price") or trade.get("rate") or trade.get("trade_price"),
-                "quantity": trade.get("quantity") or trade.get("qty") or trade.get("amount") or trade.get("size"),
-                "timestamp": trade.get("timestamp") or trade.get("time") or trade.get("created_at"),
+                "price": trade.get("price")
+                or trade.get("rate")
+                or trade.get("trade_price"),
+                "quantity": trade.get("quantity")
+                or trade.get("qty")
+                or trade.get("amount")
+                or trade.get("size"),
+                "timestamp": trade.get("timestamp")
+                or trade.get("time")
+                or trade.get("created_at"),
             }
         return None
 
@@ -284,7 +350,9 @@ class TrainingManager:
         latest_trade: Dict[str, Any] | None,
     ) -> None:
         best = None
-        for item in sorted(recommendations, key=lambda rec: rec.get("score", 0), reverse=True):
+        for item in sorted(
+            recommendations, key=lambda rec: rec.get("score", 0), reverse=True
+        ):
             if item.get("side") in {"buy", "sell"}:
                 best = item
                 break
@@ -306,7 +374,8 @@ class TrainingManager:
             "timestamp": ghost.get("timestamp"),
             "ghost_predicted_price": ghost.get("predicted_price"),
             "ghost_actual_price": ghost.get("actual_price"),
-            "ghost_slippage": (ghost.get("actual_price") or 0) - (ghost.get("predicted_price") or 0),
+            "ghost_slippage": (ghost.get("actual_price") or 0)
+            - (ghost.get("predicted_price") or 0),
             "actual_trade": latest_trade or {},
             "best_algorithm": best or {"algorithm": "n/a", "score": 0, "side": "hold"},
             "alignment": alignment,

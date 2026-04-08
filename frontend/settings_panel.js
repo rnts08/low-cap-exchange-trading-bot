@@ -270,6 +270,30 @@ function renderSettingsForm(target, status, message = "") {
       <div class="form-actions">
         <button type="button" id="save-pairs">Save trade pairs</button>
       </div>
+      <div class="form-section">
+        <p>Algorithm parameters (optional):</p>
+        <div class="algo-params-grid">
+          <label>Algorithm
+            <select name="algoSelect">
+              <option value="momentum">Momentum</option>
+              <option value="mean_reversion">Mean Reversion</option>
+              <option value="grid_trading">Grid Trading</option>
+              <option value="volume_spike">Volume Spike</option>
+              <option value="breakout">Breakout</option>
+              <option value="adaptive_rl">Adaptive RL</option>
+            </select>
+          </label>
+          <label>Parameter
+            <input type="text" name="algoParamKey" placeholder="e.g., lookback_period" />
+          </label>
+          <label>Value
+            <input type="text" name="algoParamValue" placeholder="e.g., 10" />
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="save-algo-params">Save algorithm parameters</button>
+        </div>
+      </div>
     </form>
     <div id="training-control" class="training-control"></div>
     <div id="settings-message" class="settings-message">${message}</div>
@@ -360,6 +384,51 @@ async function saveTradePairs(panel) {
     if (messageEl) {
       messageEl.textContent = "Trade pairs save failed.";
     }
+  }
+}
+
+async function saveAlgoParams(panel) {
+  const messageEl = panel.querySelector("#settings-message");
+  const algoSelect = panel.querySelector('select[name="algoSelect"]');
+  const algoParamKey = panel.querySelector('input[name="algoParamKey"]');
+  const algoParamValue = panel.querySelector('input[name="algoParamValue"]');
+  if (!algoSelect || !algoParamKey || !algoParamValue) return;
+  const algorithm = algoSelect.value;
+  const paramKey = algoParamKey.value.trim();
+  const paramValue = algoParamValue.value.trim();
+  if (!paramKey) {
+    if (messageEl) messageEl.textContent = "Please enter a parameter name.";
+    return;
+  }
+  const settings = window.latestStatus?.settings || {};
+  const currentParams = settings.algorithm_params || {};
+  const newParams = JSON.parse(JSON.stringify(currentParams));
+  for (const exchange of Object.keys(settings.enabled_pairs || {})) {
+    if (!newParams[exchange]) newParams[exchange] = {};
+    for (const pair of settings.enabled_pairs[exchange] || []) {
+      if (!newParams[exchange][pair]) newParams[exchange][pair] = {};
+      if (!newParams[exchange][pair][algorithm]) newParams[exchange][pair][algorithm] = {};
+      let parsedValue = paramValue;
+      if (!isNaN(paramValue) && paramValue !== "") parsedValue = Number(paramValue);
+      newParams[exchange][pair][algorithm][paramKey] = parsedValue;
+    }
+  }
+  try {
+    const resp = await fetch(SETTINGS_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ algorithm_params: newParams }),
+    });
+    const data = await resp.json();
+    if (resp.ok && data.success) {
+      if (messageEl) messageEl.textContent = `Algorithm parameters saved for ${algorithm}.`;
+      await refreshStatus();
+    } else {
+      if (messageEl) messageEl.textContent = `Error: ${data.error ?? data.message}`;
+    }
+  } catch (error) {
+    console.error("Failed to save algorithm params", error);
+    if (messageEl) messageEl.textContent = "Failed to save algorithm parameters.";
   }
 }
 
@@ -478,6 +547,7 @@ function attachSettingsHandlers(panel) {
   panel.querySelector("#save-api")?.addEventListener("click", () => saveApiCredentials(panel));
   panel.querySelector("#save-pairs")?.addEventListener("click", () => saveTradePairs(panel));
   panel.querySelector("#save-limits")?.addEventListener("click", () => saveLimits(panel));
+  panel.querySelector("#save-algo-params")?.addEventListener("click", () => saveAlgoParams(panel));
   panel.querySelectorAll(".mode-button").forEach((button) => {
     button.addEventListener("click", () => updateMode(panel, button.dataset.mode));
   });
